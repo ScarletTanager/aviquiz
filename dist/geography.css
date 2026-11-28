@@ -6,3 +6,28 @@
 .calendar-date legend{font-weight:400;font-size:inherit}
 .calendar-parts{display:flex;gap:12px}.calendar-parts label{min-width:0;flex:1}
 .location-column option:disabled{color:#8a9089;background:#f0f0eb;cursor:not-allowed}
+
+.location-touch-list,.location-back,.location-compact-help{display:none}
+@media(max-width:760px){
+ .geography-page{margin:24px auto;padding:0 16px 30px;font-size:16px;max-width:100%}
+ .geography-page h1{font-size:40px}.geography-page h2{font-size:26px}.geography-page section{padding:20px 0}
+ .geography-page .lede{font-size:16px}.geography-page .season-fields{gap:16px}.calendar-date{min-width:0;flex-basis:100%}.calendar-parts{gap:10px}.calendar-parts label:first-child{flex:2}
+ .geo-field{min-width:0;flex-basis:100%}.geography-page .geo-label-help{gap:8px}.season-fields label{min-width:0}
+ .location-browser{display:block;overflow:visible;padding:8px 0}.location-column{width:100%;position:static;box-shadow:none;background:transparent}
+ .location-column[data-compact-active=false]{display:none}
+ .location-column>label{min-height:0;margin:12px 0;font-size:18px}
+ .location-column select,.location-desktop-help{display:none}
+ .location-back,.location-compact-help{display:block}
+ .location-touch-list{display:block;margin:0;padding:0;list-style:none;max-height: min(55svh,32rem);overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:var(--white)}
+ .continent-column .location-touch-list{max-height:none;overflow:visible}
+ .location-choice{display:block;width:100%;min-height:48px;padding:12px;text-align:left;background:transparent;color:var(--ink);font-weight:400;border-radius:0;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+ .location-touch-list li+li{border-top:1px solid var(--line)}
+ .location-choice[aria-pressed=true]{background:var(--ink);color:var(--white)}
+ .location-choice:disabled{background:#f0f0eb;color:#72786f;opacity:1}
+ .location-choice:focus-visible{outline-offset:-3px}
+ #geo-breadcrumbs{gap:4px 12px}#geo-breadcrumbs button{font-size:14px;min-height:44px;max-width:100%;overflow-wrap:anywhere;text-align:left}
+ .geography-page #geo-source,.geography-page #geo-updated{font-size:14px;overflow-wrap:anywhere}
+ .geography-page .geo-check-with-help,.geography-page .family-visibility-controls{gap:8px}
+ .geography-page .family-help-button{margin-top:0!important}.geo-help-details{gap:8px}.geo-help-heading{gap:10px}
+ #geo-start-quiz{width:100%}.geography-page .calendar-parts select{padding-left:8px;padding-right:8px}
+}

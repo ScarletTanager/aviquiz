@@ -1,5 +1,6 @@
 import {locale,t} from './i18n.mjs';
 import {LANGUAGE_COOKIE,normalizeLocale} from './locale-preference.mjs';
+import {initializeMobileNavigation} from './mobile-ui.mjs';
 export function initializeLanguageSelector(){
  const select=document.getElementById('interface-language');
  if(!select||select.dataset?.initialized)return;
@@ -19,3 +20,4 @@ export function initializeLanguageSelector(){
  });
 }
 initializeLanguageSelector();
+initializeMobileNavigation();

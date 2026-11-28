@@ -24,6 +24,7 @@ $('geo-month').value=String(today.getMonth()+1);
 let nodes=[],catalog,birds=[],selected=null,columns=[],request=0,previewRequest=0,preview={pool:[],places:[]};
 let eligibleCount=0;
 let allFamilies=[];
+let compactDepth=0;
 function updateFamilies(species){
  const previous=$('geo-family').value,represented=new Set(species.map(b=>familyName(b.family)));
  const choices=[...new Set([...allFamilies,...represented])].filter(f=>$('geo-show-all-families').checked||represented.has(f));
@@ -70,17 +71,31 @@ function renderColumns(){
  const fragment=document.createDocumentFragment();
  columns.forEach((column,index)=>{
   const section=make('div','');section.className='location-column'+(index===0?' continent-column':'');
+  section.setAttribute('data-compact-active',String(index===compactDepth));
+  if(index>0){const back=make('button',t('geography-ui:backOneLevel'));back.type='button';back.className='location-back secondary-button';back.addEventListener('click',()=>{compactDepth=index-1;renderColumns();document.getElementById('geo-level-'+compactDepth)?.focus({preventScroll:true});});section.append(back);}
   const title=index===0?t("geography-ui:continents_6c048f26"):column.parent.kind==='continent'?t("geography-ui:countries_areas_28e3781b"):t("geography-ui:within_9acb970d")+column.parent.name;
-  const label=make('label',title);label.htmlFor='geo-list-'+index;section.append(label);
+  const label=make('label',title);label.id='geo-level-'+index;label.tabIndex=-1;label.htmlFor='geo-list-'+index;section.append(label);
   let search;
   if(index>0){search=make('input','');search.type='search';search.placeholder=t("geography-ui:find_a_location_4f658705");search.setAttribute('aria-label',t("geography-ui:find_a_location_within_7aaf403d")+column.parent.name);search.value=column.query||'';section.append(search);}
   const select=make('select','');select.id='geo-list-'+index;select.size=index===0?column.children.length:20;select.setAttribute('aria-label',title);
+  const touchList=make('ul','');touchList.className='location-touch-list';touchList.setAttribute('aria-labelledby',label.id);
   function fill(){
    const filtered=column.children.filter(n=>normalize(n.name).includes(normalize(column.query||'')));
    const groups=index<2?[{label:null,rows:filtered}]:[{label:t("geography-ui:subregions_f296ff4f"),rows:filtered.filter(n=>!['hotspot','site'].includes(n.kind))},{label:t("geography-ui:hotspots_pilot_sites_95ddc88d"),rows:filtered.filter(n=>['hotspot','site'].includes(n.kind))}];
    const options=document.createDocumentFragment();
    for(const group of groups){if(!group.rows.length)continue;const target=group.label?make('optgroup',''):options;if(group.label)target.label=group.label;for(const node of group.rows){const option=make('option',node.name);option.value=node.id;option.disabled=node.supported!==true;option.title=option.disabled?t('geography-ui:unsupportedLocation'):node.name;option.setAttribute('aria-disabled',String(option.disabled));target.append(option);}if(group.label)options.append(target);}
    select.replaceChildren(options);select.value=column.selectedId||'';select.scrollTop=column.scrollTop||0;
+   const rows=filtered.map(node=>{
+    const item=make('li',''),button=make('button',node.name);button.type='button';button.className='location-choice';button.disabled=node.supported!==true;
+    button.setAttribute('data-location-id',node.id);button.setAttribute('aria-pressed',String(node.id===column.selectedId));
+    button.addEventListener('click',()=>{
+     if(node.supported!==true)return;
+     if(column.selectedId!==node.id||selected?.id!==node.id||column.failed)return choose(node,index);
+     // Back is presentation-only. Reopening an unchanged branch can use its
+     // already loaded next level without fetching or changing the quiz scope.
+     if(columns[index+1]){compactDepth=index+1;renderColumns();document.getElementById('geo-level-'+compactDepth)?.focus({preventScroll:true});}
+    });item.append(button);return item;
+   });touchList.replaceChildren(...rows);touchList.scrollTop=column.touchScrollTop||0;
    count.textContent=filtered.length?t("common:locationCount",{count:filtered.length}):t("geography-ui:no_matching_locations_c01ce55e");
   }
   const count=make('p','');count.className='field-help location-count';count.setAttribute('aria-live','polite');
@@ -93,10 +108,11 @@ function renderColumns(){
   select.addEventListener('change',activate);
   select.addEventListener('click',activate);
   select.addEventListener('keyup',event=>{if(event.key==='Enter'||event.key===' ')return activate();});
-  fill();section.append(select,count);fragment.append(section);
+  touchList.addEventListener('scroll',()=>{column.touchScrollTop=touchList.scrollTop;});
+  fill();section.append(select,touchList,count);fragment.append(section);
  });
  $('geo-children').replaceChildren(fragment);
- if(activeId?.startsWith('geo-list-'))document.getElementById(activeId)?.focus({preventScroll:true});
+ if(activeId?.startsWith('geo-list-')&&!window.matchMedia?.('(max-width: 760px)').matches)document.getElementById(activeId)?.focus({preventScroll:true});
 }
 function breadcrumbs(){
  const fragment=document.createDocumentFragment(),world=nodes.find(n=>n.id==='world');
@@ -121,7 +137,7 @@ async function directory(node,refresh=false,isCurrent=()=>true){
 async function load(node,depth,{refresh=false,navigate=true}={}){
  const token=++request;selected=node;$('geo-loading').textContent=t("geography-ui:loading_locations_bdf89d95");$('geo-sample').checked=false;updatePreview();
  const prior=columns;
- if(!refresh){columns=columns.slice(0,depth+1);if(depth>=0){columns[depth].selectedId=node.id;columns[depth].failed=false;}renderColumns();breadcrumbs();}
+ if(!refresh){columns=columns.slice(0,depth+1);compactDepth=Math.max(0,columns.length-1);if(depth>=0){columns[depth].selectedId=node.id;columns[depth].failed=false;}renderColumns();breadcrumbs();}
  try{
   const values=await directory(node,refresh,()=>token===request);if(token!==request)return;
   const map=new Map(nodes.map(n=>[n.id,n])),items=new Map();
@@ -130,6 +146,7 @@ async function load(node,depth,{refresh=false,navigate=true}={}){
   const children=[...items.values()].sort((a,b)=>a.name.localeCompare(b.name,locale));
   // A leaf has no extra column. All earlier lists remain available.
   columns=columns.slice(0,depth+1);if(children.length)columns.push({parent:node,children,selectedId:null,query:''});
+  compactDepth=Math.max(0,columns.length-1);
   renderColumns();const trail=breadcrumbs();
   $('geo-source').textContent=values.map(v=>v.notice).filter((v,i,a)=>a.indexOf(v)===i).join(' ');
   const dates=values.map(v=>v.fetchedAt).filter(Boolean).sort();

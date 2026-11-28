@@ -44,5 +44,6 @@
   "day": "Day",
   "releaseNotes": "Release notes",
   "home": "Home",
-  "appName": "AviQuiz"
+  "appName": "AviQuiz",
+  "navigationMenu": "Menu"
 }

@@ -26,5 +26,6 @@
   "all_families_01eee2b5": "All families",
   "unsupportedLocation": "Seasonal quiz data is not available here yet.",
   "collectionUnavailable": "Collection counts are temporarily unavailable.",
-  "chooseCoveredSubregion": "Choose a supported subregion or site to create a quiz. This broader geography does not yet have its own species data."
+  "chooseCoveredSubregion": "Choose a supported subregion or site to create a quiz. This broader geography does not yet have its own species data.",
+  "backOneLevel": "Back one level"
 }

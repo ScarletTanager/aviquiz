@@ -497,3 +497,25 @@ await $('nav-home').fire('click');releaseLaunch({status:200,ok:true,json:async()
 assert.equal($('landing').hidden,false);assert.equal($('session').hidden,true);assert.equal(location.pathname,'/');
 globalThis.fetch=originalGeographyFetch;
 console.log('Passed delayed geography loading, visible failure/retry, navigation cancellation, preserved quiz URL and correct active navigation.');
+
+// Touch layout changes focus and lifecycle behavior, never the scoring model.
+window.matchMedia=()=>({matches:true});
+let focused=null;
+Element.prototype.focus=function(){focused=this.id;};
+Element.prototype.blur=function(){if(focused===this.id)focused=null;};
+$('settings').reset();$('count').value='2';
+await $('settings').fire('submit');assert.equal(focused,'question-number');
+const firstQuestion=$('question-number').textContent,beforeInterruption=JSON.stringify([...store]);
+document.visibilityState='hidden';for(const fn of documentEvents.visibilitychange)fn();for(const fn of windowEvents.pagehide)fn();
+document.visibilityState='visible';for(const fn of documentEvents.visibilitychange)fn();
+assert.equal($('question-number').textContent,firstQuestion);assert.equal(JSON.stringify([...store]),beforeInterruption);
+$('question-image').onload();await $('reveal').fire('click');assert.equal(focused,'feedback');
+await $('next').fire('click');assert.match($('question-number').textContent,/2 \/ 2$/);assert.equal(focused,'question-number');
+await $('next').fire('click');assert.match($('question-number').textContent,/2 \/ 2$/);assert.equal($('results').hidden,true);
+await $('exit').fire('click');$('medium').value='audio';await $('medium').fire('change');$('count').value='1';await $('settings').fire('submit');
+const player=$('question-audio'),beforeAudioInterruption=JSON.stringify([...store]);
+document.visibilityState='hidden';player.onplaying();assert.equal(player.paused,true);assert.equal($('check').disabled,true);
+document.visibilityState='visible';player.onplaying();assert.equal($('check').disabled,false);
+for(const fn of windowEvents.pagehide)fn();assert.equal(player.paused,true);assert.equal(JSON.stringify([...store]),beforeAudioInterruption);
+await $('reveal').fire('click');await $('next').fire('click');const completed=JSON.stringify([...store]);await $('next').fire('click');assert.equal(JSON.stringify([...store]),completed);
+console.log('Passed touch question focus, unchanged history on background/foreground, replay gating, prevention of double advancement and duplicate completion.');

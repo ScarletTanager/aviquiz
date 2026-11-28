@@ -26,5 +26,6 @@
   "all_families_01eee2b5": "Todas las familias",
   "unsupportedLocation": "Aún no hay datos de cuestionarios por temporada para este lugar.",
   "collectionUnavailable": "Los conteos de la colección no están disponibles temporalmente.",
-  "chooseCoveredSubregion": "Seleccione una subregión o un sitio disponible para crear un cuestionario. Esta ubicación más amplia aún no tiene datos propios de especies."
+  "chooseCoveredSubregion": "Seleccione una subregión o un sitio disponible para crear un cuestionario. Esta ubicación más amplia aún no tiene datos propios de especies.",
+  "backOneLevel": "Volver al nivel anterior"
 }

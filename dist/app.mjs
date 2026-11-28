@@ -3,6 +3,7 @@ import {t,locale} from './i18n.mjs';
 import {statisticsControls} from './statistics-client.mjs';
 import {quizEvent} from './statistics-history.mjs';
 import {audioBirds,validateAudioCatalog} from './audio.mjs';
+import {prefersManualAnswerFocus,initializeMediaLifecycle} from './mobile-ui.mjs';
 import {offersSiteClue,chooseSiteClue} from './site-clue.mjs';
 import {ANNOTATION_REVIEW_KEY,ORIGINAL_REVIEW_PHOTOS,parseReviewedPhotos,unreviewedPhotos} from './annotation-review.mjs';
 import {eligibleBirds,gradeAnswer,shuffle,familyName,familyLabel,questionPool,buildQuestions,buildQuestionRounds} from './quiz.mjs';
@@ -321,7 +322,7 @@ function loadAudio(){
   const player=$('question-audio'),valid=()=>token===sessionToken&&load===mediaLoadToken;
   player.setAttribute('aria-label',t("app:bird_vocalization_to_identify_638f9aa1"));
   player.oncanplay=()=>{if(!valid())return;clearTimeout(audioTimer);$('audio-loading').hidden=false;$('audio-loading').textContent=t("app:press_play_then_enter_your_identification_you_can_repla_4226c01f");$('audio-error').hidden=true;};
-  player.onplaying=()=>{if(!valid())return;clearTimeout(audioTimer);imageReady=true;$('audio-loading').textContent=t("app:listen_again_whenever_you_like_enter_the_common_or_scie_1f20ebf9");$('check').disabled=answered;$('reveal').disabled=answered;};
+  player.onplaying=()=>{if(!valid())return;if(document.visibilityState==='hidden'){player.pause();return;}clearTimeout(audioTimer);imageReady=true;$('audio-loading').textContent=t("app:listen_again_whenever_you_like_enter_the_common_or_scie_1f20ebf9");$('check').disabled=answered;$('reveal').disabled=answered;};
   player.onerror=()=>{if(!valid())return;clearTimeout(audioTimer);if(answered){$('audio-error').hidden=false;return;}if(photoTry+1<photoOrder.length){photoTry++;loadAudio();return;}$('audio-loading').hidden=true;$('audio-error').hidden=false;$('unavailable').hidden=false;};
   player.src=currentPhoto.url;player.load();
   audioTimer=setTimeout(()=>{if(!valid()||imageReady||answered)return;$('audio-error').hidden=false;$('unavailable').hidden=false;$('audio-loading').textContent=t("app:the_recording_is_taking_longer_than_expected_you_can_re_7946df1c");},15000);
@@ -338,7 +339,10 @@ function nextQuestion(){
   $('unavailable').textContent=audio?t("app:skip_unclear_unavailable_recording_unscored_2dc7ecf8"):t("app:continue_without_scoring_this_question_7cda000a");
   $('question-number').textContent=t("app:question_921a2537", {v0:(index+1),v1:(queue.length)});$('progress').style.width=`${index/queue.length*100}%`;$('score').textContent=t("common:correctCount",{count:answers.filter(a=>a.correct).length});
   $('answer').value='';$('answer').disabled=false;$('answer-form').hidden=false;$('reveal').hidden=false;$('next').hidden=true;$('feedback').innerHTML='';$('question-status').textContent=audio?t("app:vocalization_identification_255ce887"):t("app:photo_identification_1660a9d4");
-  if(audio)loadAudio();else loadPhoto();$('answer').focus();
+  if(audio)loadAudio();else loadPhoto();
+  if(prefersManualAnswerFocus()){
+    $('answer').blur();$('question-number').focus({preventScroll:true});$('question-number').scrollIntoView({block:'start',behavior:'instant'});
+  }else $('answer').focus({preventScroll:true});
 }
 function finishAnswer(revealed=false){
   if(answered||!imageReady)return;
@@ -356,10 +360,10 @@ function finishAnswer(revealed=false){
   $('show-id-features').textContent=activeTips?.kind==='general'?t("app:show_general_id_tips_experimental_86c0470c"):t("app:show_id_features_experimental_78f99741");
   const badges=[bird.worldLifer?t("app:potential_worldwide_lifer_ee7f3839"):'',bird.colombiaLifer?t("app:potential_colombia_lifer_78c57b0b"):''].filter(Boolean).join(' · ');
   $('feedback').innerHTML=t("app:study_this_species_7f630938", {v0:(grade.correct?'correct':'incorrect'),v1:(grade.correct?(grade.fuzzy?t("app:correct_small_typo_accepted_4a9f169e"):t("app:correct_e2581a9d")):(revealed?t("app:answer_revealed_8dc2a469"):t("app:not_quite_ea3f893f"))),v2:(escapeHTML(bird.name)),v3:(escapeHTML(bird.scientificName)),v4:(badges?`<p>${badges}</p>`:''),v5:(encodeURIComponent(bird.id))});
-  $('score').textContent=t("common:correctCount",{count:answers.filter(a=>a.correct).length});$('next').textContent=index===queue.length-1?t("app:see_results_fa3ba25a"):t("app:next_bird_ffd9ad15");$('next').focus();
+  $('score').textContent=t("common:correctCount",{count:answers.filter(a=>a.correct).length});$('next').textContent=index===queue.length-1?t("app:see_results_fa3ba25a"):t("app:next_bird_ffd9ad15");if(prefersManualAnswerFocus())$('feedback').focus({preventScroll:true});else $('next').focus({preventScroll:true});
   if(activeSettings.mode==='annotations'){$('next').textContent=t("app:leave_unreviewed_next_1f1680c7");$('question-status').textContent=t("app:annotation_review_629c4a50");$('score').textContent=t("common:reviewedCount",{count:answers.filter(a=>a.personallyReviewed).length});}
 }
-function advance(){if(index+1<queue.length){index++;nextQuestion();}else finish();}
+function advance(){if(!answered||$('session').hidden)return;if(index+1<queue.length){index++;nextQuestion();}else finish();}
 function finish(){
   showView('results');sessionToken++;
   const medium=activeSettings.medium;
@@ -430,7 +434,7 @@ $('zoom-photo').addEventListener('click',()=>{
   dialog.showModal();
   enlarged.parentElement.scrollTo(0,0);
 });
-$('unavailable').addEventListener('click',()=>{if(answered)return;answers.push({bird:queue[index],guess:'',correct:false,unavailable:true,photo:currentPhoto});advance();});
+$('unavailable').addEventListener('click',()=>{if(answered||$('session').hidden)return;answered=true;answers.push({bird:queue[index],guess:'',correct:false,unavailable:true,photo:currentPhoto});advance();});
 function startOver(){if(activeSettings?.route){returnToRoute(activeSettings.route);return;}sessionToken++;$('settings').reset();$('settings-error').textContent='';updatePool();showView('setup');}
 $('exit').addEventListener('click',()=>{if(activeSettings?.route){returnToRoute(activeSettings.route);return;}sessionToken++;updatePool();showView('setup');});
 $('new-quiz').addEventListener('click',startOver);
@@ -496,7 +500,7 @@ $('import-progress').addEventListener('click',()=>{
 });
 $('site-only-stats').addEventListener('change',renderStatistics);
 $('site-clue-toggle').addEventListener('change',()=>{siteClueEnabled=$('site-clue-toggle').checked;renderSiteClue();});
-document.addEventListener('play',e=>{if(e.target.tagName===t("common:audio"))document.querySelectorAll('audio').forEach(a=>{if(a!==e.target)a.pause();});},true);
+initializeMediaLifecycle();
 for(const id of ['site-stat-sort','site-stat-direction','family-stat-sort','family-stat-direction'])$(id).addEventListener('change',renderStatistics);
 $('family-expand').addEventListener('click',()=>{familiesExpanded=!familiesExpanded;renderStatistics();});
 $('show-all-families').addEventListener('change',updatePool);

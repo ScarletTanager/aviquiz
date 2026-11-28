@@ -7,6 +7,7 @@ import application from './dist/server/index.js';
 import {cookieLocale,normalizeLocale,requestLocale} from './dist/locale-preference.mjs';
 import {t,locale,resourcesFor} from './dist/i18n.mjs';
 import {localizedServerText,localizeApiResponse} from './worker/localized-response.mjs';
+import {initializeMobileNavigation} from './dist/mobile-ui.mjs';
 assert.equal(locale,'en');
 assert.equal(cookieLocale(''),'en');assert.equal(cookieLocale('aviquiz-language=es-CO'),'es-CO');
 assert.equal(cookieLocale('a=1; aviquiz-language=es-CO; b=2'),'es-CO');
@@ -43,7 +44,7 @@ function selector({initial='en',edited=false,inQuiz=false,allow=true,protocol='h
  const handlers={},docHandlers={};let cookie='',reloads=0,prompts=0;
  const select={dataset:{},value:'',addEventListener(type,fn){handlers[type]=fn;}};
  const document={getElementById:id=>id==='interface-language'?select:id==='session'?{hidden:!inQuiz}:null,addEventListener(type,fn){docHandlers[type]=fn;},get cookie(){return cookie;},set cookie(value){cookie=value;}};
- const context=vm.createContext({document,location:{protocol,reload(){reloads++;}},window:{confirm(){prompts++;return allow;}},locale:initial,t,LANGUAGE_COOKIE:'aviquiz-language',normalizeLocale});
+ const context=vm.createContext({document,location:{protocol,reload(){reloads++;}},window:{confirm(){prompts++;return allow;}},locale:initial,t,LANGUAGE_COOKIE:'aviquiz-language',normalizeLocale,initializeMobileNavigation:()=>initializeMobileNavigation(document,{})});
  vm.runInContext(selectorSource,context);
  if(edited)docHandlers.input({target:{}});
  return {select,change(value){select.value=value;handlers.change();return {cookie,reloads,prompts,value:select.value};}};

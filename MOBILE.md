@@ -1,8 +1,58 @@
 # Mobile browser design plan
 
-Status: design only, November 26, 2026. No application behavior is changed by
-this document. The target is the existing website in iOS Safari/Chrome and
-Android Chrome, including tablets; a native app is outside scope.
+Status: initial responsive implementation on `dev`, November 28, 2026. The six
+usability priorities are implemented; the answer-selection experiment remains
+deferred. Real-device verification and staging review remain outstanding.
+The target is the existing website in iOS Safari/Chrome and Android Chrome,
+including tablets; a native app is outside scope.
+
+## Implemented first pass
+
+- Narrow or touch-capable browsers focus the question heading, rather than the
+  answer input. Typing remains the only answer method; desktop keyboard flow is
+  retained. After grading, compact layouts focus feedback without reopening a
+  software keyboard.
+- Headers collapse navigation behind a localized Menu button at 850 px and
+  below, with language selection always available, Escape handling, and focus
+  restoration across breakpoints. Navigation destinations and permissions are
+  unchanged. Without the menu script, navigation remains visible.
+- At 760 px and below, geography navigation displays one level of touch buttons
+  with Back and breadcrumbs. Search, disabled unsupported locations, retries,
+  date/family/question settings and the desktop listboxes remain available.
+  Back can reopen an already loaded branch without another request.
+- Compact question layouts preserve the entire photo, credits and zoom, reduce
+  decorative space, enlarge form text and touch targets, and constrain help,
+  consent and zoom dialogs to the viewport. The homepage image is lazy-loaded.
+- Backgrounding or leaving the page pauses all audio. Returning never resumes
+  playback automatically or grades an answer. Simultaneous playback is prevented
+  independently of the interface language. Next ignores unanswered questions
+  and already completed sessions to prevent duplicate advancement/completion.
+
+An OS-discarded tab or full reload can still lose an unfinished quiz. This pass
+does not add session snapshots, offline support, new browser storage, statistics
+dimensions, or changes to account authentication.
+
+### Local verification
+
+Run `node scripts/build-worker.mjs`, followed by `node test-mobile.mjs`,
+`node test-app-audio.mjs`, `node test-geography.mjs`, `node test-language.mjs`,
+`node test-navigation.mjs`, and `node scripts/check-i18n.mjs`.
+
+For responsive DOM checks using the existing collector environment:
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH=/Users/sandy/col_birding/outputs/photo_metadata/browser-binaries \
+  /Users/sandy/col_birding/outputs/photo_metadata/browser-venv/bin/python \
+  scripts/test-mobile-browser.py
+```
+
+This uses local fixtures, no remote calls, screenshots, or recording. It checks
+English/Spanish at 320/390/760 CSS px, portrait/landscape and desktop transitions,
+overflow, menu/focus, directory failure/retry, help, zoom/credits, photo questions,
+results and unscored failures. `scripts/test-geography-native.py` separately
+covers the retained desktop mouse/keyboard/retry flow. These checks do not
+establish actual iOS keyboard, audio interruption, VoiceOver or TalkBack behavior;
+the real-device checklist below remains required before production.
 
 ## Recommended direction
 
@@ -24,7 +74,7 @@ A compact page is useful, particularly on the homepage and launcher. The quiz
 photo and its credits are essential content, however, and should not be removed
 or cropped merely to make the page shorter.
 
-## What the current code already provides
+## Baseline before this implementation (November 26)
 
 These are source-inspection findings, not claims of verified device behavior:
 
@@ -300,7 +350,8 @@ not a prerequisite for responsive layout or the first family picker.
 
 ## Proposed work sequence and TODOs
 
-All items below are unimplemented proposals, not additional authorized work.
+P1 is implemented as described above. The remaining items are proposals, not
+additional authorized work.
 
 ### P0: establish the baseline
 
@@ -312,13 +363,14 @@ All items below are unimplemented proposals, not additional authorized work.
 
 ### P1: mobile usability without changing the learning model
 
-- [ ] Adjust narrow-screen header, homepage, launcher and question layout.
-- [ ] Replace compact-screen multi-column geography navigation with one level.
-- [ ] Remove involuntary answer-input focus on compact/touch workflows; retain
+- [x] Adjust narrow-screen header, homepage, launcher and question layout.
+- [x] Replace compact-screen multi-column geography navigation with one level.
+- [x] Remove involuntary answer-input focus on compact/touch workflows; retain
       deliberate keyboard access and a reliable visible submit action.
-- [ ] Make credits, audio, zoom, help, consent and error recovery touch-accessible.
-- [ ] Defer decorative/offscreen media and preserve full identification detail.
-- [ ] Verify lifecycle interruptions and no duplicate scores or statistics loss.
+- [x] Make credits, audio, zoom, help, consent and error recovery touch-accessible.
+- [x] Defer decorative/offscreen media and preserve full identification detail.
+- [x] Verify lifecycle interruptions and no duplicate scores or statistics loss
+      in automated tests; real-device verification remains outstanding.
 
 ### P2: optional answer selection experiment
 
