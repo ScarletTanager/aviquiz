@@ -25,5 +25,10 @@
   "alpha04Header": "El espaciado mejorado del encabezado de escritorio mantiene el selector de idioma en la misma línea en inglés y español, incluso en cuentas con permiso para invitar.",
   "alpha05Intro": "Incluye todas las funciones y mejoras de v0.2.0-alpha.4, con una selección de ubicaciones más confiable.",
   "alpha05Selection": "Al seleccionar un país, sus subregiones se abren desde el primer clic, incluidos los departamentos de Colombia en Chrome.",
-  "alpha05Retry": "Mejoras en la selección con el teclado y la posibilidad de volver a seleccionar una ubicación para reintentar la carga después de un fallo temporal."
+  "alpha05Retry": "Mejoras en la selección con el teclado y la posibilidad de volver a seleccionar una ubicación para reintentar la carga después de un fallo temporal.",
+  "alpha06Intro": "Incluye todas las funciones y mejoras de v0.2.0-alpha.5, con una experiencia más cómoda en pantallas pequeñas.",
+  "alpha06Navigation": "Un menú de navegación compacto y la selección de ubicaciones por niveles, con controles para volver, facilitan elegir dónde practicar desde el celular.",
+  "alpha06Questions": "Las fotos y los controles para escribir la respuesta se adaptan mejor a pantallas pequeñas. El campo de respuesta ya no recibe el foco automáticamente en dispositivos táctiles o con pantallas estrechas.",
+  "alpha06Controls": "Controles táctiles más grandes y mejoras en la ayuda, la ampliación de fotos, los créditos y los diálogos de almacenamiento facilitan el uso del sitio.",
+  "alpha06Interruptions": "El audio se pausa al salir de la página o dejarla en segundo plano y no se reanuda automáticamente. Tocar Siguiente varias veces no permite saltarse una pregunta sin responder ni registrar dos veces un cuestionario terminado."
 }

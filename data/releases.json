@@ -1,6 +1,17 @@
 {
-  "currentTag": "v0.2.0-alpha.5",
+  "currentTag": "v0.2.0-alpha.6",
   "releases": [
+    {
+      "tag": "v0.2.0-alpha.6",
+      "releaseDate": "2026-11-28",
+      "intro": "alpha06Intro",
+      "items": [
+        "alpha06Navigation",
+        "alpha06Questions",
+        "alpha06Controls",
+        "alpha06Interruptions"
+      ]
+    },
     {
       "tag": "v0.2.0-alpha.5",
       "releaseDate": "2026-11-28",

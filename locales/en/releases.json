@@ -25,5 +25,10 @@
   "alpha04Header": "Improved desktop header spacing keeps the language selector on the same line in English and Spanish, including accounts with invitation access.",
   "alpha05Intro": "Includes all features and improvements from v0.2.0-alpha.4, with more reliable geography selection.",
   "alpha05Selection": "Selecting a country reliably opens its subregions on the first click, including Colombia’s departments in Chrome.",
-  "alpha05Retry": "Improved keyboard selection and the ability to retry a location by selecting it again after a temporary loading failure."
+  "alpha05Retry": "Improved keyboard selection and the ability to retry a location by selecting it again after a temporary loading failure.",
+  "alpha06Intro": "Includes all features and improvements from v0.2.0-alpha.5, with a more comfortable quiz experience on smaller screens.",
+  "alpha06Navigation": "A compact navigation menu and one-level location browsing with Back controls make it easier to choose where to practice on a phone.",
+  "alpha06Questions": "Photos and typed-answer controls fit smaller screens better. The answer field no longer takes focus automatically on narrow or touch-capable devices.",
+  "alpha06Controls": "Larger touch targets and improved help, photo zoom, credits and storage dialogs make controls easier to use.",
+  "alpha06Interruptions": "Audio pauses when you leave or background the page and does not restart automatically. Repeated Next taps cannot advance an unanswered question or record a completed quiz twice."
 }
