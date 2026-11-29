@@ -86,9 +86,9 @@ Required nonsecret inputs:
 | --- | --- |
 | `candidate_sha` | Full GitHub commit SHA selected for staging |
 | `source_tree` | Git tree SHA for that candidate |
-| `packages[]` | Frozen assembled NC and Colombia package directories, their geography IDs, revisions, and `package.json` hashes |
+| `packages[]` | Arbitrary frozen assembled geography packages, selected by a pinned deployment plan; IDs, revisions and `package.json` hashes |
 | `common_objects_dir` | Content-addressed objects produced by `prepare-seasonal.mjs` |
-| `legacy_nc_dir` | Legacy NC chunks still referenced by `worker/nc-index.json` |
+| `legacy_nc_dir` | Compatibility chunks referenced by `worker/nc-index.json`; local sources needed only for filesystem packaging or missing remote hashes |
 | `migration_plan` | Pending migration IDs/checksums, grants, backup and compatibility plan |
 | `staging_project_id` | Existing project ID from the manifest |
 | `production_host` | Existing verified SSH destination |
@@ -110,68 +110,60 @@ the latter intentionally disables Caddy during initial setup.
 
 ## 4. Freeze seasonal data and photos
 
-Use the completed NC regeneration and the selected Colombia package. Discover the
-NC path from its actual job state rather than assuming a dated folder name:
+Deployment is geography-independent. Select exact country, state, department or
+other supported geography package IDs; no country is hardcoded as a required
+seasonal package. NC and Colombia occur later as historical migration/regression
+examples. The original Colombia itinerary and legacy NC endpoint are compatibility
+features, not templates for the package inventory.
 
-```sh
-scripts/process-ebd --root ../../outputs/ebd_jobs_nc_refresh status US-NC
-```
+Follow [the geography deployment workflow](docs/geography-deployments.md) for the
+complete manifest/CLI contract and examples. The normal workflow is:
 
-The required path is `completed.export.package`. A running/failed job is not a
-release input. If necessary, convert an already validated daily database using
-the commands in [docs/ebd-geography-cli.md](docs/ebd-geography-cli.md).
+1. Discover each selected job's `completed.export.package` with `process-ebd
+   status GEOGRAPHY`. Failed/running jobs are not release inputs.
+2. Freeze the collector database consistently with SQLite's backup API (or stop
+   and checkpoint it). Assemble and validate **each selected package** against the
+   same frozen photo snapshot; never copy only an active WAL database's main file.
+3. Generate a nonsecret, pinned update plan from the currently approved serving
+   manifest and explicit assembled-package paths. Paths in the plan are relative
+   to the plan file. Repeated `--package` arguments select any list of geographies:
 
-For the planned NC/Colombia release, finish the agreed collector run, then assemble
-a photo revision for each package using the same frozen photo database snapshot.
-The collector database may use WAL; **do not copy only its `.sqlite` file while it
-is active**. Use SQLite's backup API to make a consistent private snapshot, or use
-an explicitly stopped/checkpointed database. For example, on the development host:
+   ```sh
+   node scripts/plan-geographies.mjs \
+     --base-registry "$AVIQUIZ_BASE_REGISTRY" \
+     --base-objects "$AVIQUIZ_BASE_OBJECTS" \
+     --package "$AVIQUIZ_ASSEMBLED_PACKAGE" \
+     --output "$AVIQUIZ_GEOGRAPHY_PLAN"
+   ```
 
-```sh
-python3.13 - "$AVIQUIZ_PHOTO_DB" "$AVIQUIZ_FROZEN_PHOTO_DB" <<'PY'
-import os, pathlib, sqlite3, sys
-source, destination = map(pathlib.Path, sys.argv[1:])
-fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-os.close(fd)
-with sqlite3.connect(source.resolve().as_uri() + '?mode=ro', uri=True) as src:
-    with sqlite3.connect(destination) as dst:
-        src.backup(dst)
-PY
+4. Compile the full successor inventory, replacing/adding only selected IDs:
 
-scripts/process-ebd assemble "$AVIQUIZ_NC_PACKAGE" \
-  --photo-db "$AVIQUIZ_FROZEN_PHOTO_DB" \
-  --catalog dist/nc-birds.json --catalog dist/data.json \
-  --output "$AVIQUIZ_NC_ASSEMBLED"
-scripts/process-ebd assemble "$AVIQUIZ_CO_PACKAGE" \
-  --photo-db "$AVIQUIZ_FROZEN_PHOTO_DB" \
-  --catalog dist/data.json --catalog dist/nc-birds.json \
-  --output "$AVIQUIZ_CO_ASSEMBLED"
-scripts/process-ebd validate "$AVIQUIZ_NC_ASSEMBLED"
-scripts/process-ebd validate "$AVIQUIZ_CO_ASSEMBLED"
-```
+   ```sh
+   AVIQUIZ_PYTHON=python3.13 node scripts/prepare-seasonal.mjs \
+     --manifest "$AVIQUIZ_GEOGRAPHY_PLAN" \
+     --objects "$AVIQUIZ_COMMON_OBJECTS_DIR" \
+     --registry worker/seasonal-packages.json \
+     --receipt "$AVIQUIZ_PREPARATION_RECEIPT"
+   ```
 
-Choose new assembly directories. Retain both assembled packages and validation
-receipts outside Git. Do not reassemble after staging approval: new collector
-progress belongs in a later release unless the candidate is deliberately reopened.
+Unselected packages retain their approved revisions, facts and media. The plan pins
+both the base serving revision and each replacement's `package.json` SHA-256; stale
+bases, duplicate IDs and package/ID mismatches stop preparation. Shared navigation,
+species shards, families and coverage totals are regenerated for the **complete**
+resulting inventory. No running application is changed by these commands. Commit
+the public generated serving manifest with the reviewed source. Keep input plans,
+receipts, binaries, collector databases and private processing outputs outside Git.
 
-Prepare the complete package set, including both geographies:
+The legacy repeated `prepare-seasonal --package` interface still means **replace
+the entire inventory**; never use it for a partial refresh. Normal updates use
+`--manifest`. A first-ever plan without a base requires a new destination registry;
+it cannot silently replace an existing one. Removal of supported geographies is a
+separate explicit full-inventory change, not an omission from an update plan.
 
-```sh
-AVIQUIZ_PYTHON=python3.13 node scripts/prepare-seasonal.mjs \
-  --package "$AVIQUIZ_NC_ASSEMBLED" \
-  --package "$AVIQUIZ_CO_ASSEMBLED" \
-  --objects "$AVIQUIZ_COMMON_OBJECTS_DIR"
-```
-
-This validates/copies chunks to files named by SHA-256 and replaces the generated
-`worker/seasonal-packages.json`. It replaces the set, not just one entry: omitting a
-geography removes it from this registry. Commit the public registry with the source.
-Keep chunk binaries, the photo queue, and private processing outputs outside Git.
-Record the registry file hash, each package revision, year range and chunk hash/size.
-
-`process-ebd activate` is a local package-inventory operation. Its `active.json`
-pointer does not deploy or change a running app; application selection comes from
-the committed registry. Never substitute local pointer changes for publication.
+Freeze this manifest, its objects, package revisions and test cases for staging.
+Promote exactly that selection to production; do not reassemble or substitute newer
+collector results after approval. `process-ebd activate` only changes a local
+processing-inventory pointer; it does not publish or deploy the application.
 
 ## 5. Validate and freeze source
 
@@ -196,19 +188,25 @@ node test-review-permissions.mjs
 node test-invitations.mjs
 node test-http.mjs
 node test-geography.mjs
+AVIQUIZ_PYTHON=python3.13 node test-geography-deployment.mjs
 node test-seasonal.mjs
 node test-ebd-files.mjs
 node test-statistics-api.mjs
 node test-statistics-client.mjs
 node test-statistics-ui.mjs
 python3.13 -B scripts/test-seasonal-package.py
-AVIQUIZ_PYTHON=python3.13 node scripts/test-seasonal-daily.mjs
 node scripts/test-local-postgres.mjs
 git diff --check
 ```
 
-The geographic checks require the frozen local objects and, for the independent
-daily comparison, the existing private NC/Colombia analytical databases. Supply
+The geographic checks require the frozen local objects. Include arbitrary-region
+selection/retention checks with `node test-geography-deployment.mjs`. For each selected
+package, freeze representative API cases (package root where facts exist, a nested
+region and a hotspot where available), season boundaries and exact photo credits.
+The optional `scripts/test-seasonal-daily.mjs` independent daily-comparison script
+is an NC/Colombia regression
+fixture requiring those private analytical databases, not a universal deployment
+requirement or a source of geography selection. Supply
 `EBD_COMMON_OBJECTS_DIR` where supported if using a different object directory.
 The older NC tests still need legacy artifacts in their documented directory.
 The PostgreSQL check uses a disposable loopback cluster; it does not touch production.
@@ -344,7 +342,7 @@ Use the existing hosting gate. An unauthenticated redirect is not proof of an ap
 failure; do not make staging public as a workaround. Verify:
 
 - `/`, `/explore`, `/quiz`, `/statistics`, `/review` and direct route reloads.
-- `/api/geography/catalog` lists exactly the intended NC/CO package revisions and
+- `/api/geography/catalog` lists exactly the preparation receipt’s full package inventory/revisions and
   year ranges; country, department/county and hotspot queries return usable pools.
 - Seasonal species and eligible-photo counts match local API receipts from the
   frozen packages. Check a leap day, New Year window, family filter, all-species
@@ -565,12 +563,13 @@ intentional. Verify externally from the operator machine:
 curl --fail --silent --show-error https://aviquiz.org/healthz
 curl --fail --silent --show-error https://aviquiz.org/api/geography/catalog
 curl --fail --silent --show-error \
-  'https://aviquiz.org/api/geography/quiz?place=US-NC-037&from=2026-09-20&to=2026-10-10'
-curl --fail --silent --show-error \
-  'https://aviquiz.org/api/geography/quiz?place=CO-MET&from=2026-09-20&to=2026-10-10'
+  "https://aviquiz.org/api/geography/quiz?place=$AVIQUIZ_CHECK_PLACE&from=2000-09-01&to=2000-09-30"
 ```
 
-Compare returned revisions/counts to the frozen local and approved staging receipts,
+Repeat the quiz probe for every selected package using its frozen test-case list,
+including geographically diverse retained-package checks. Do not infer country-wide
+facts from the existence of state packages. Compare returned revisions/counts to
+the frozen local and approved staging receipts,
 not old hardcoded example counts. Repeat the staging functional/security checklist
 for the production environment. `/healthz` checks basic DB access, not package
 coverage, new table grants, login, or every feature. Production uses packaged files;

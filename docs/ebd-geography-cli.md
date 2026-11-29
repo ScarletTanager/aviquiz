@@ -131,15 +131,28 @@ Both geographies use `aviquiz-seasonal-package-v1`: `package.json` identifies im
 
 ## 5. Prepare application integration locally
 
-Supply the full set of packages to register; this replaces the generated registry, so include both NC and Colombia. It validates packages, copies chunks to content-addressed local objects, and atomically writes public metadata to `worker/seasonal-packages.json`. No binary facts, raw EBD, private identifiers, or collector database go into Git.
+Use a pinned [geography deployment plan](geography-deployments.md) to add or
+replace any explicit list of countries/subregions while retaining every unselected
+package. Generate the plan from the approved base serving registry and assembled
+package paths, then compile the full successor inventory:
 
 ```sh
+node scripts/plan-geographies.mjs \
+  --base-registry "$AVIQUIZ_BASE_REGISTRY" \
+  --base-objects "$AVIQUIZ_BASE_OBJECTS" \
+  --package "$AVIQUIZ_ASSEMBLED_PACKAGE" \
+  --output "$AVIQUIZ_PLAN"
 AVIQUIZ_PYTHON=python3.13 node scripts/prepare-seasonal.mjs \
-  --package ../../outputs/ebd_common/nc-photos-next \
-  --package ../../outputs/ebd_common/co-photos-next \
-  --objects ../../outputs/ebd_common/objects
+  --manifest "$AVIQUIZ_PLAN" \
+  --objects "$AVIQUIZ_COMMON_OBJECTS_DIR" \
+  --receipt "$AVIQUIZ_PREPARATION_RECEIPT"
 node scripts/build-worker.mjs
 ```
+
+Repeat `--package` on the plan generator for an arbitrary selection. The older
+`prepare-seasonal --package` mode replaces the entire inventory and is only for
+deliberate full rebuilds, not partial updates. No binary facts, raw EBD, private
+identifiers or collector database go into Git.
 
 The application uses `/api/geography/quiz` for every common-format geography. Its shared reader selects the package/place, reads a bounded range through `EBD_BUCKET`, verifies the compressed digest, and decodes hexadecimal masks with `BigInt`. It supports family filters, leap days, and cross-year windows. Photos matching the travel quarters are preferred; other dates are allowed when matching coverage is unavailable. Species without photos appear in coverage lists but cannot become photo questions. The original Colombia practice itinerary remains available.
 
@@ -197,7 +210,9 @@ Colombia follow this path, as will every new geography. See
 [the format specification](serving-format.md) for schemas, byte/hash rules, limits,
 sharing, storage adapters and version compatibility.
 
-After `prepare-seasonal.mjs`, verify all objects without network access:
+For a complete filesystem mirror after `prepare-seasonal.mjs`, verify all objects
+without network access (Spaces-only updates may instead verify retained facts
+remotely through the preload receipt):
 
 ```sh
 node scripts/verify-seasonal.mjs worker/seasonal-packages.json \
@@ -208,9 +223,9 @@ node test-seasonal.mjs
 ```
 
 Pass `--registry PATH` to preparation to write a candidate manifest elsewhere;
-this does not activate it. Always supply the complete desired set of packages.
-For example, prepare NC, Colombia and ten additional assembled countries together;
-shared identical species records are stored once. Upstream processing jobs can
+this does not activate it. The update-plan mode retains unselected packages and
+produces the complete resulting registry; the legacy direct-package mode requires
+the complete desired list. Shared identical species records are stored once. Upstream processing jobs can
 continue filling the same species-aware photo queue before one collection pass.
 Queue/collector inputs remain the processing catalogs, not the compressed serving
 shards. Do not pass `worker/seasonal-packages.json` to the photo collector as a
@@ -263,9 +278,10 @@ integration also tests export -> serving preparation -> object verification when
 `node` is installed (or `AVIQUIZ_NODE` names its executable). It verifies that the
 shared photo queue preserves already collected coverage across geographies.
 
-When retaining the older `/api/nc/*` endpoint, supply
-`--legacy-dir ../../outputs/ebd_serving/nc-20261121` to the upload command too. It
-verifies/uploads the four pinned legacy NC objects as well; it does not regenerate
+When initially preloading missing objects for the older `/api/nc/*` endpoint,
+supply `--legacy-dir ../../outputs/ebd_serving/nc-20261121` to the upload command.
+Later updates can verify those unchanged objects remotely without local copies.
+The receipt covers the four pinned legacy NC objects as well; it does not regenerate
 or substitute them for the common-format NC package. A Spaces-only production
 archive requires a receipt covering both sets. Set
 `EBD_PACKAGE_STORAGE=spaces EBD_UPLOAD_RECEIPT=/path/to/receipt.json` when running

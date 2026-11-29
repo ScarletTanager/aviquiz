@@ -85,6 +85,17 @@ A quiz retains its selected result records
 while rendering its response. Country-wide response size still grows with its
 species/media set; measure that as additional large countries are added.
 
+## Selecting arbitrary geography updates
+
+[Geography deployment plans](geography-deployments.md) select exact country,
+subregion or hotspot package IDs and pin their sealed inputs against an approved
+base manifest. `plan-geographies.mjs` generates the selection; `prepare-seasonal.mjs
+--manifest` adds/replaces selected IDs and retains all others. Shared metadata is
+compiled for the complete result. Plans use `aviquiz-geography-deployment-v1`;
+serving/processing schemas are unchanged. Scoped Spaces uploads still verify the
+entire resulting inventory before activation. No NC/Colombia-specific adapter is
+required for new packages; historical migration figures below are baseline records.
+
 ## Storage and publication
 
 Production uses `aviquiz-data` in NYC3; `aviquiz-archive` is for original EBD archive
@@ -104,7 +115,7 @@ Spaces CLI preloading works before activation. The staging import route accepts
 only hashes compiled into its running manifest. Therefore the initial staging
 transition still needs a controlled compatible preload/bootstrap procedure; do not
 claim zero-gap preloading through an old Worker that does not recognize new hashes.
-The refactor is not automatically deployed to staging or production.
+Publication is explicit: preparing a manifest never deploys staging or production.
 
 ## Spaces configuration
 

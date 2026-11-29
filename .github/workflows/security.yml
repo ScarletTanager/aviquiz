@@ -68,6 +68,7 @@ jobs:
           node test-language.mjs
           node test-geography.mjs
           node test-serving-release.mjs
+          node test-geography-deployment.mjs
           node test-ebd-spaces.mjs
           node test-seasonal.mjs
           node test-release-source.mjs
