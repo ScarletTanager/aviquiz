@@ -17,7 +17,9 @@ NODES = [
     dict(id='CO', name='Colombia', kind='country', parent='continent:South America', supported=True, quizSupported=True),
     dict(id='EC', name='Ecuador', kind='country', parent='continent:South America', supported=False),
     dict(id='CO-CAL', name='Caldas', kind='subnational1', parent='CO', supported=True, quizSupported=True),
+    dict(id='CO-GUV', name='Guaviare', kind='subnational1', parent='CO', supported=True, quizSupported=True),
     dict(id='LTEST', name='Test hotspot', kind='hotspot', parent='CO-CAL', supported=True, quizSupported=True),
+    dict(id='LTESTGUV', name='Guaviare hotspot', kind='hotspot', parent='CO-GUV', supported=True, quizSupported=True),
 ]
 BY_ID = {n['id']: n for n in NODES}
 
@@ -111,6 +113,9 @@ with sync_playwright() as p:
             page.locator('[data-location-id="CO-CAL"]').wait_for(state='visible')
             page.set_viewport_size(dict(width=1200,height=844));assert page.locator('#geo-list-0').is_visible()
             page.set_viewport_size(dict(width=width,height=844));assert page.locator('.location-column:visible').count()==1
+            page.locator('[data-location-id="CO-GUV"]').click()
+            page.locator('[data-location-id="LTESTGUV"]').wait_for(state='visible')
+            assert page.locator('.location-column:visible').count()==1
             no_overflow(page)
             page.locator('.family-help-button[popovertarget="geo-help-season"]').click();assert page.locator('#geo-help-season').is_visible()
             page.locator('#geo-help-season button').click()

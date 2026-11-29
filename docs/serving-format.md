@@ -74,8 +74,14 @@ changing the partitioning rule. The reader bounds decompression, verifies sizes
 and SHA-256, rejects unknown schemas, and verifies species record identities.
 The per-bucket LRU cache has a 12 MiB accounting budget (three times source JSON
 size to estimate parsed-object overhead, not an exact JavaScript heap guarantee).
-Concurrent reads of the same shard share a promise; at most four metadata objects
-are fetched/decompressed concurrently. A quiz retains its selected result records
+Only completed, verified JSON is cached across requests. Concurrent reads of the
+same shard within one request share a promise; at most four metadata objects are
+fetched/decompressed concurrently per request. Geography and seasonal API entry
+points create a fresh serving read scope. Promises, streams and semaphore waiters
+must not cross Worker request lifetimes: cancellation of one invocation must not
+block a later one. The eBird directory provider likewise scopes unfinished fetches
+to the API request while retaining completed cache values and shared throttling.
+A quiz retains its selected result records
 while rendering its response. Country-wide response size still grows with its
 species/media set; measure that as additional large countries are added.
 

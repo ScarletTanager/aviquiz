@@ -2,8 +2,8 @@ import {t} from '../dist/i18n.mjs';
 // Server-only, fixed eBird metadata endpoints. No arbitrary URL/observation proxy.
 export function createEbirdLocations({apiKey,fetcher=fetch,now=Date.now,store}={}){
   if(!apiKey)return null;
-  const cache=new Map(),pending=new Map();let hour=0,requests=0,cooldown=0;
-  async function read(kind,parent,{refresh=false}={}){
+  const cache=new Map(),pending=new Map(),scopes=new WeakMap();let hour=0,requests=0,cooldown=0;
+  async function read(kind,parent,{refresh=false,scope}={}){
     let stage='cache-read',httpStatus=null;
     try{
     const countries=kind==='countries'&&parent.id==='world';
@@ -12,9 +12,12 @@ export function createEbirdLocations({apiKey,fetcher=fetch,now=Date.now,store}={
     if(kind==='regions'&&!type)return {rows:[],fetchedAt:null,fromCache:true};
     if(!['regions','hotspots','countries'].includes(kind))throw Error(t("server-ebird-locations:unsupported_lookup_b87c9ea8"));
     const key=kind+':'+parent.id;
+    // Completed metadata and throttling state are reusable. Unfinished network
+    // work must not cross Worker request lifetimes.
+    let inflight=pending;if(scope){if(!scopes.has(scope))scopes.set(scope,new Map());inflight=scopes.get(scope);}
     const cached=cache.get(key)||await store?.get(key);
     if(cached&&!refresh){cache.set(key,cached);return {...cached,fromCache:true};}
-    if(pending.has(key))return pending.get(key);
+    if(inflight.has(key))return inflight.get(key);
     if(now()<cooldown)throw Error(t("server-ebird-locations:location_service_is_resting_try_again_later_d0daac49"));
     const bucket=Math.floor(now()/3600000);if(bucket!==hour){hour=bucket;requests=0;}
     if(requests>=60)throw Error(t("server-ebird-locations:location_lookup_limit_reached_try_again_later_05a3c248"));requests++;
@@ -36,7 +39,7 @@ export function createEbirdLocations({apiKey,fetcher=fetch,now=Date.now,store}={
       if(rows.some(v=>typeof v.name!=='string'||v.name.length>400||!v.name.trim()||!(kind!=='hotspots'?(countries?/^[A-Z]{2}$/.test(v.id):new RegExp('^'+parent.id+'-[A-Za-z0-9]+$').test(v.id)):/^L\d+$/.test(v.id))))throw Error(t("server-ebird-locations:invalid_location_directory_7c42fb58"));
       if(cache.size>=200)cache.delete(cache.keys().next().value);
       const value={rows,fetchedAt:new Date(now()).toISOString()};stage='cache-write';await store?.put(key,value);cache.set(key,value);return {...value,fromCache:false};
-    })();pending.set(key,promise);try{return await promise;}finally{pending.delete(key);}
+    })();inflight.set(key,promise);try{return await promise;}finally{inflight.delete(key);}
     }catch(error){error.locationStage=stage;error.locationStatus=httpStatus;throw error;}
   }
   return {read};

@@ -1,7 +1,15 @@
 // Platform-independent, hash-verified metadata reads. No credentials or storage URLs.
 import registry from './seasonal-packages.json' with {type:'json'};
 export const SERVING_SCHEMA='aviquiz-serving-release-v1';
-const caches=new WeakMap(),LIMIT=12*1024*1024;
+const caches=new WeakMap(),flights=new WeakMap(),origins=new WeakMap(),LIMIT=12*1024*1024;
+// Workers I/O and the promises waiting on it belong to one request. Only fully
+// decoded, verified JSON may be shared between invocations. In particular, a
+// disconnected request must not leave later requests waiting on its semaphore.
+export function servingRequest(env){
+ const bucket=env.EBD_BUCKET;if(!bucket||origins.has(bucket))return env;
+ const scoped=new Proxy(bucket,{get(target,key){const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}});
+ origins.set(scoped,bucket);return {...env,EBD_BUCKET:scoped};
+}
 export const digest=async bytes=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
 async function decode(bytes,rawBytes){
  if(!Number.isSafeInteger(rawBytes)||rawBytes<1||rawBytes>32*1024*1024)throw Error('Invalid serving record size');
@@ -11,12 +19,14 @@ async function decode(bytes,rawBytes){
 }
 export async function readMetadata(bucket,ref,schema){
  if(!bucket||!ref||!/^[a-f0-9]{64}$/.test(ref.sha256)||ref.encoding!=='gzip-json'||!Number.isSafeInteger(ref.bytes)||ref.bytes<1||ref.bytes>4*1024*1024||!Number.isSafeInteger(ref.rawBytes)||ref.rawBytes<1||ref.rawBytes>4*1024*1024)throw Error('Invalid or unavailable serving metadata');
- let cache=caches.get(bucket);if(!cache){cache={entries:new Map(),pending:new Map(),size:0,active:0,waiting:[]};caches.set(bucket,cache);}
+ const origin=origins.get(bucket)||bucket;
+ let cache=caches.get(origin);if(!cache){cache={entries:new Map(),size:0};caches.set(origin,cache);}
+ let flight=flights.get(bucket);if(!flight){flight={pending:new Map(),active:0,waiting:[]};flights.set(bucket,flight);}
  const key=ref.sha256,signature=JSON.stringify([schema,ref.bytes,ref.rawBytes]);let value=cache.entries.get(key);
  if(value){if(value.signature!==signature)throw Error('Serving schema or descriptor mismatch');cache.entries.delete(key);cache.entries.set(key,value);return value.value;}
- if(cache.pending.has(key)){const current=cache.pending.get(key);if(current.signature!==signature)throw Error('Serving schema or descriptor mismatch');return current.promise;}
+ if(flight.pending.has(key)){const current=flight.pending.get(key);if(current.signature!==signature)throw Error('Serving schema or descriptor mismatch');return current.promise;}
  async function load(){
-  if(cache.active>=4)await new Promise(resolve=>cache.waiting.push(resolve));else cache.active++;
+  if(flight.active>=4)await new Promise(resolve=>flight.waiting.push(resolve));else flight.active++;
   try{
    const object=await bucket.get(key);if(!object)throw Error('Missing serving metadata');const bytes=await object.arrayBuffer();
    if(bytes.byteLength!==ref.bytes||await digest(bytes)!==key)throw Error('Corrupt serving metadata');
@@ -24,9 +34,9 @@ export async function readMetadata(bucket,ref,schema){
    const weight=ref.rawBytes*3;
    if(weight<=LIMIT){while(cache.size+weight>LIMIT&&cache.entries.size){const oldest=cache.entries.keys().next().value;cache.size-=cache.entries.get(oldest).weight;cache.entries.delete(oldest);}cache.entries.set(key,{value:parsed,signature,weight});cache.size+=weight;}
    return parsed;
-  }finally{const next=cache.waiting.shift();if(next)next();else cache.active--;}
+  }finally{const next=flight.waiting.shift();if(next)next();else flight.active--;}
  }
- const promise=load().finally(()=>cache.pending.delete(key));cache.pending.set(key,{promise,signature});return promise;
+ const promise=load().finally(()=>flight.pending.delete(key));flight.pending.set(key,{promise,signature});return promise;
 }
 export function servingRegistry(env){const r=env.SEASONAL_RELEASE||registry;if(r.schema!==SERVING_SCHEMA)throw Error('Unsupported serving release');return r;}
 export async function navigationRecord(env,id){const r=servingRegistry(env),key=(await digest(new TextEncoder().encode(id))).slice(0,2),ref=r.navigation[key];if(!ref)return null;return (await readMetadata(env.EBD_BUCKET,ref,'aviquiz-navigation-shard-v1')).records[id]||null;}

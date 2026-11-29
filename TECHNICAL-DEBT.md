@@ -4,6 +4,15 @@
 
 Status: Open. Recorded November 28, 2026.
 
+November 28 follow-up: Guaviare and Boyacá directory requests produced a Worker
+runtime cancellation reporting that the code had hung without a response. The
+Guaviare serving data contains 80 supported hotspots. A follow-up on `dev` isolates
+unfinished metadata/directory reads and semaphore queues by request, while sharing
+only completed cache values. Regression tests model an abandoned invocation and a
+fresh request, including a saturated old queue. This mitigation still requires
+live staging verification; it does not complete the broader diagnostics work below
+or establish that every observed 503 has the same cause.
+
 Staging browser verification of `v0.2.0-alpha.5` encountered intermittent HTTP
 503 responses from the Colombia region directory and Caldas hotspot directory.
 Worker logs also recorded `seasonal_package_failed` for Colombia quiz previews.

@@ -1,11 +1,12 @@
 import {t} from '../dist/i18n.mjs';
-import {servingRelease,servingRegistry,placePackage,factRecord,speciesRecords,digest} from './serving-reader.mjs';
+import {servingRelease,servingRegistry,placePackage,factRecord,speciesRecords,digest,servingRequest} from './serving-reader.mjs';
 import {seasonalSpecies,seasonalPhotos} from '../dist/seasonal-core.mjs';
 import {seasonRange} from '../dist/geography-core.mjs';
 import {familyName} from '../dist/quiz.mjs';
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});
 export const seasonalPackages=servingRelease.packages;
 export async function seasonalApi(request,env){
+ env=servingRequest(env);
  const url=new URL(request.url),registry=servingRegistry(env),packages=registry.packages;
  if(url.pathname==='/api/geography/import'){
   if(request.method!=='POST')return json({error:t("worker-seasonal-api:method_not_allowed_5765cf56")},405);

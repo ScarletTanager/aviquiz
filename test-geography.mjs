@@ -191,3 +191,20 @@ if(import.meta.main){
  console.log('Actual launcher generated links for CO and US-NC from shared packages, with all-species question sizing.');
  console.log('Passed actual launcher UI: World/continent/country/department drilldown, sample consent, date handoff, unsupported-season disable, leap-month shortcut, and guest/admin control visibility.');
 }
+
+if(import.meta.main){
+ // The live directory provider also shares only completed values across Worker
+ // requests. An unfinished fetch in one scope cannot poison another invocation.
+ let release,started,calls=0;
+ const gate=new Promise(resolve=>{release=resolve;}),ready=new Promise(resolve=>{started=resolve;});
+ const provider=createEbirdLocations({apiKey:'fixture-key',fetcher:async()=>{if(++calls===1){started();await gate;}return Response.json([{code:'CO-GUV',name:'Guaviare'}]);}});
+ const parent={id:'CO',kind:'country'},firstScope={},secondScope={};
+ const abandoned=provider.read('regions',parent,{scope:firstScope});await ready;
+ let timer;
+ try{
+  const next=await Promise.race([provider.read('regions',parent,{scope:secondScope}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Directory request waited on another scope')),1500);})]);
+  assert.equal(next.rows[0].id,'CO-GUV');assert.equal(calls,2);
+ }finally{clearTimeout(timer);release();await abandoned;}
+ assert.equal((await provider.read('regions',parent,{scope:{}})).fromCache,true);assert.equal(calls,2);
+ console.log('Passed directory request isolation after abandoned fetch and completed metadata reuse across scopes.');
+}

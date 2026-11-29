@@ -3,7 +3,7 @@ import {createEbirdLocations} from '../server/ebird-locations.mjs';
 import {locationCache} from '../server/location-cache.mjs';
 import ncLocations from '../dist/nc-locations.json' with {type:'json'};
 import seed from '../dist/geography-seed.json' with {type:'json'};
-import {navigationRecord} from './serving-reader.mjs';
+import {navigationRecord,servingRequest} from './serving-reader.mjs';
 import {resolvePrincipal} from './identity.mjs';
 import {hasPermission} from './permissions.mjs';
 import {verifierForEnvironment} from './cognito.mjs';
@@ -19,6 +19,7 @@ const registry=new Map([...seed.nodes,...ncLocations.nodes].map(n=>[n.id,n]));
 registry.set('continent:Other areas',{id:'continent:Other areas',name:t("common:otherAreas"),kind:'continent',parent:'world'});
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});
 export async function geographyApi(request,env,{verifyIdentity}={}){
+ env=servingRequest(env);
  const url=new URL(request.url),refresh=url.pathname.endsWith('/refresh');
  if(request.method!==(refresh?'POST':'GET'))return json({error:t("worker-geography-api:method_not_allowed_5765cf56")},405);
  const id=url.searchParams.get('parent')||'world',type=url.searchParams.get('type')||'regions';
@@ -37,7 +38,7 @@ export async function geographyApi(request,env,{verifyIdentity}={}){
  let fetchedAt=null,source='pilot',notice=t("worker-geography-api:limited_location_directory_ebird_api_access_has_not_bee_41ab1bfa");
  if(directory&&(parent.kind==='continent'||parent.kind==='world')){
   try{
-   const result=await directory.read('countries',registry.get('world'),{refresh});fetchedAt=result.fetchedAt;
+   const result=await directory.read('countries',registry.get('world'),{refresh,scope:request});fetchedAt=result.fetchedAt;
    for(const row of result.rows){const prior=registry.get(row.id);registry.set(row.id,{...prior,...row,parent:prior?.parent||'continent:Other areas'});}
    source='ebird-cache';notice=t("worker-geography-api:country_metadata_from_ebird_grouped_using_un_geographic_6ccea96d");
   }catch(error){console.error(JSON.stringify({event:'location_directory_failed',stage:error.locationStage||'directory',status:error.locationStatus||null,errorType:['TypeError','SyntaxError','Error','AbortError','TimeoutError'].includes(error.name)?error.name:'Other'}));if(refresh)return json({error:t("worker-geography-api:refresh_failed_the_previous_directory_has_been_retained_a2798353")},503);notice=t("worker-geography-api:country_lookup_unavailable_showing_the_bundled_country_ba29d284");}
@@ -47,7 +48,7 @@ export async function geographyApi(request,env,{verifyIdentity}={}){
  if(!directory&&['world','continent'].includes(parent.kind)){source='navigation';notice=t("worker-geography-api:bundled_country_directory_grouped_using_un_geographic_r_8f9d3cf1");}
  if(directory&&['country','subnational1','subnational2'].includes(parent.kind)){
   try{
-   const result=await directory.read(type,parent,{refresh});fetchedAt=result.fetchedAt;const merged=new Map(local.map(n=>[n.id,n]));
+   const result=await directory.read(type,parent,{refresh,scope:request});fetchedAt=result.fetchedAt;const merged=new Map(local.map(n=>[n.id,n]));
    for(const row of result.rows){const prior=local.find(n=>n.id===row.id)||registry.get(row.id);const n={...prior,...row,pilotIds:prior?.pilotIds};merged.set(n.id,n);if(registry.size<4096||registry.has(n.id))registry.set(n.id,n);}
    children=[...merged.values()];source='ebird-cache';notice=type==='hotspots'?t("worker-geography-api:public_ebird_hotspots_and_existing_pilot_sites_location_687eccd9"):t("worker-geography-api:ebird_subregions_some_countries_do_not_have_both_admini_04ab6bfb");
   }catch(error){console.error(JSON.stringify({event:'location_directory_failed',stage:error.locationStage||'directory',status:error.locationStatus||null,errorType:['TypeError','SyntaxError','Error','AbortError','TimeoutError'].includes(error.name)?error.name:'Other'}));if(refresh)return json({error:t("worker-geography-api:refresh_failed_the_previous_directory_has_been_retained_a2798353")},503);notice=t("worker-geography-api:ebird_lookup_unavailable_showing_any_previously_loaded_867b914e");}

@@ -4,7 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {syntheticServing} from './scripts/serving-test-fixtures.mjs';
 import {compileServingRelease,servingObjects} from './scripts/serving-release.mjs';
-import {readMetadata,navigationRecord,speciesRecords,placePackage} from './worker/serving-reader.mjs';
+import {readMetadata,navigationRecord,speciesRecords,placePackage,servingRequest} from './worker/serving-reader.mjs';
 import {seasonalApi} from './worker/seasonal-api.mjs';
 import {geographyApi} from './worker/geography-api.mjs';
 const fixture=await syntheticServing(),{registry,bucket,objects,originals}=fixture,env={EBD_BUCKET:bucket,SEASONAL_RELEASE:registry};
@@ -24,8 +24,25 @@ try{
  await navigationRecord({...env,EBD_BUCKET:counting},'CO');const previous=calls;await navigationRecord({...env,EBD_BUCKET:counting},'CO');assert.equal(calls,previous,'verified cache reuse');
  let concurrent=0,peak=0,reads=0;
  const delayed={async get(...args){reads++;concurrent++;peak=Math.max(peak,concurrent);await new Promise(resolve=>setTimeout(resolve,2));try{return await bucket.get(...args);}finally{concurrent--;}}};
- await Promise.all(Array.from({length:20},()=>navigationRecord({...env,EBD_BUCKET:delayed},'CO')));assert.equal(reads,1,'concurrent identical loads coalesce');
- const fresh={...delayed};await Promise.all(Object.values(registry.navigation).map(ref=>readMetadata(fresh,ref,'aviquiz-navigation-shard-v1')));assert.ok(peak<=4,'global metadata concurrency bound');
+ const metadataScope=servingRequest({...env,EBD_BUCKET:delayed});
+ await Promise.all(Array.from({length:20},()=>navigationRecord(metadataScope,'CO')));assert.equal(reads,1,'identical loads within one request coalesce');
+ await navigationRecord(servingRequest({...env,EBD_BUCKET:delayed}),'CO');assert.equal(reads,1,'completed verified JSON is shared across requests');
+ const fresh=servingRequest({...env,EBD_BUCKET:{...delayed}}).EBD_BUCKET;await Promise.all(Object.values(registry.navigation).map(ref=>readMetadata(fresh,ref,'aviquiz-navigation-shard-v1')));assert.ok(peak<=4,'per-request metadata concurrency bound');
+ const within=promise=>{let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Fresh request blocked by abandoned work')),1500);})]).finally(()=>clearTimeout(timer));};
+ // Simulate a disconnected invocation whose first storage read never settles.
+ // Another API request must not await that read or its semaphore to make progress.
+ let releaseFirst,started;const firstStarted=new Promise(resolve=>{started=resolve;}),gate=new Promise(resolve=>{releaseFirst=resolve;});let apiReads=0;
+ const interrupted={async get(...args){if(++apiReads===1){started();await gate;}return bucket.get(...args);}};
+ const abandoned=geographyApi(new Request('https://quiz.example/api/geography?parent=CO'),{...env,EBD_BUCKET:interrupted});
+ try{await firstStarted;const next=await within(geographyApi(new Request('https://quiz.example/api/geography?parent=CO'),{...env,EBD_BUCKET:interrupted}));assert.equal(next.status,200);assert.ok((await next.json()).children.some(n=>n.id==='CO-CAL'));}finally{releaseFirst();await abandoned;}
+ // Four abandoned reads exhaust the old shared queue. A new request still has
+ // its own four slots, while completed data remains globally cached and bounded.
+ let releaseQueue;const queueGate=new Promise(resolve=>{releaseQueue=resolve;});let queueReads=0;
+ const blocked={async get(...args){if(++queueReads<=4)await queueGate;return bucket.get(...args);}};
+ const firstScope=servingRequest({...env,EBD_BUCKET:blocked}),queueRefs=Object.values(registry.navigation).slice(0,5);
+ assert.equal(queueRefs.length,5);
+ const firstLoads=queueRefs.slice(0,4).map(ref=>readMetadata(firstScope.EBD_BUCKET,ref,'aviquiz-navigation-shard-v1'));
+ try{assert.equal(queueReads,4);const secondScope=servingRequest({...env,EBD_BUCKET:blocked});await within(readMetadata(secondScope.EBD_BUCKET,queueRefs[4],'aviquiz-navigation-shard-v1'));}finally{releaseQueue();await Promise.all(firstLoads);}
  const bad={get:async()=>({arrayBuffer:async()=>new Uint8Array([1]).buffer})};await assert.rejects(()=>readMetadata(bad,registry.packages[0].birds,'aviquiz-bird-index-v1'),/Corrupt/);
  await assert.rejects(()=>readMetadata(bucket,{...registry.packages[0].birds,rawBytes:2**30},'aviquiz-bird-index-v1'));
  await assert.rejects(()=>readMetadata(bucket,registry.packages[0].birds,'unknown'),/schema/);

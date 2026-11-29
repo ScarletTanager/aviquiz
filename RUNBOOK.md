@@ -782,3 +782,30 @@ PLAYWRIGHT_BROWSERS_PATH=../../outputs/photo_metadata/browser-binaries \
 
 It checks first-click selection, keyboard activation and same-row retry in English
 and Spanish. This test intentionally uses real mouse clicks on native options.
+
+### Directory request hangs after navigating between places
+
+On November 28, the Guaviare (`CO-GUV`) and Boyacá directory requests had runtime
+outcome `exception` with a message that the Worker had hung and could not generate
+a response. Guaviare's serving shard contained 80 supported hotspots; this symptom
+was not evidence of missing hotspot data or an iOS-only layout problem. A failed
+`regions` request prevents the launcher from requesting the leaf's `hotspots` list.
+
+The follow-up implementation scopes unfinished serving reads, duplicate-read
+promises and concurrency waiters to one request. Only fully decoded, verified
+JSON remains in the shared bounded cache. The eBird provider also receives a
+request scope for unfinished upstream fetches. Do not reintroduce a shared
+promise/stream/semaphore queue across Worker invocations. See Cloudflare's
+[request-state guidance](https://developers.cloudflare.com/workers/best-practices/workers-best-practices/)
+and [unresolved-promise errors](https://developers.cloudflare.com/workers/observability/errors/).
+
+`node test-serving-release.mjs` checks a fresh API request while an earlier read
+is abandoned, a saturated old queue, same-request coalescing, completed-cache
+reuse and the per-request concurrency bound. `node test-geography.mjs` checks
+the corresponding upstream-directory isolation. The mobile fixture test includes
+Guaviare department-to-hotspot navigation in both languages.
+
+After deploying this fix, verify Guaviare on an actual phone while navigating
+between departments and inspect fresh runtime logs. Keep TD-001 open for improved
+exception diagnostics; do not assume all 503s are resource exhaustion or have
+the same cause merely because this regression passes.
