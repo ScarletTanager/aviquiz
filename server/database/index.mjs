@@ -20,6 +20,8 @@ export async function createDatabase(config,{d1}={}) {
   throw Error('Set DB_DRIVER to d1, sqlite, or postgres. No database fallback is permitted.');
 }
 export async function createDatabaseEnvironment(config,options) {
+  const {loadSessionConfig}=await import('../session-config.mjs');
+  config=await loadSessionConfig(config);
   const db=await createDatabase(config,options);
   try{await db.prepare('SELECT 1 AS ready').first();}
   catch{await db.close?.();throw Error('Configured database is unavailable.');}

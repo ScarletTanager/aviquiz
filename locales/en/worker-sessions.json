@@ -1,0 +1,8 @@
+{
+  "unavailable": "Account sign-in is not available here yet. Guest quizzes remain available.",
+  "invalidRequest": "This sign-in request is not valid. Please try signing in again.",
+  "methodNotAllowed": "Method not allowed.",
+  "useSite": "Use the account controls on this site.",
+  "busy": "Sign-in is busy. Please try again shortly.",
+  "temporary": "Account sign-in is temporarily unavailable. Please retry; guest quizzes remain available."
+}

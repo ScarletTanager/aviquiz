@@ -1,3 +1,4 @@
+import {runSessionTests} from './test-sessions.mjs';
 import {runLocationCacheTests} from './test-geography.mjs';
 import {runStatisticsTests} from './test-statistics-api.mjs';
 import {runInvitationTests} from './test-invitations.mjs';
@@ -45,7 +46,7 @@ let adminClient;
 try {
   adminClient=new pg.Client({connectionString:pgURL});await adminClient.connect();
   for(const config of configs) {
-    assert.equal((await migrateDatabase(config)).applied.length,config.DB_DRIVER==='sqlite'?5:4);
+    assert.equal((await migrateDatabase(config)).applied.length,config.DB_DRIVER==='sqlite'?6:5);
     assert.equal((await migrateDatabase(config)).applied.length,0);
     const env=await createDatabaseEnvironment({...config,REVIEW_OWNER_EMAIL:'owner@example.org',REVIEW_AGENT_KEY:'local-review-test-only'});
     const db=databaseForEnvironment(env),service=accountService(db);
@@ -135,6 +136,7 @@ try {
     await runInvitationTests(db);
     await runLocationCacheTests(db);
     await runStatisticsTests(db);
+    await runSessionTests(db);
     await db.close();
     console.log(`Passed ${config.DB_DRIVER}: migrations/idempotence, permanent identities, grant isolation/revocation, atomic audit rollback, immutable audit, staged trip permissions, parameter binding, guest quiz, protected reviews, revisions, cross-origin denial, concurrent approval guard, standalone header/bootstrapping denial.`);
   }

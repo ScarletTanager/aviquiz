@@ -3,7 +3,7 @@ import {authConfig} from './auth-config.mjs';
 import {managerSettings} from './auth-core.mjs';
 let managerPromise;
 export async function getUserManager(){
-  if(!authConfig.enabled)return null;
+  if(!authConfig.enabled||authConfig.sessionMode==='server')return null;
   managerPromise??=(async()=>{
     const settings=managerSettings(authConfig,location.origin);
     const {UserManager,WebStorageStateStore}=await import('./oidc-client-ts.mjs');
@@ -18,6 +18,12 @@ export function accountRequestHeaders(url,origin,options,user){
   return headers;
 }
 export async function accountFetch(url,options={}){
+  if(authConfig.sessionMode==='server'){
+    const headers=accountRequestHeaders(url,location.origin,options,null);headers.delete('authorization');
+    const response=await fetch(url,{...options,headers,credentials:'same-origin'});
+    if(response.status===401)window.dispatchEvent(new Event('aviquiz-session-check'));
+    return response;
+  }
   const manager=await getUserManager(),user=await manager?.getUser();
   const headers=accountRequestHeaders(url,location.origin,options,user);
   return fetch(url,{...options,headers});

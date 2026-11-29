@@ -1,3 +1,7 @@
+import {sessionsEnabled,publicServerAuthConfig} from './session-config.mjs';
+import {sessionApi} from './session-api.mjs';
+import {maintainSessions} from './session-store.mjs';
+export {maintainSessions};
 import {t} from '../dist/i18n.mjs';
 import {requestLocale} from '../dist/locale-preference.mjs';
 import {localizeApiResponse,localizedServerText} from './localized-response.mjs';
@@ -29,6 +33,15 @@ async function reviewAccess(request,env,db,verifyIdentity){
 }
 export async function api(request,env,{verifyIdentity}={}){
   const url=new URL(request.url),path=url.pathname;
+  if(path==='/api/session'||path.startsWith('/api/session/'))return sessionApi(request,env);
+  const publicRoute=['/api/geography/quiz','/api/geography/catalog','/api/geography/import','/api/nc/quiz','/api/nc/import'].includes(path)||path==='/api/geography'&&request.method==='GET'||path==='/api/annotations'&&request.method==='GET';
+  if(sessionsEnabled(env)&&!publicRoute){
+    if(!['GET','HEAD'].includes(request.method)&&(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json')||request.headers.get('sec-fetch-site')==='cross-site'))return json({error:t('worker-sessions:useSite')},403);
+    if(!verifyIdentity){
+      try{const identity=await verifierForEnvironment(env)(request);verifyIdentity=async()=>identity;}
+      catch{return json({error:t('worker-sessions:temporary')},503);}
+    }
+  }
   if(path==='/api/statistics'||path.startsWith('/api/statistics/'))return statisticsApi(request,env,{verifyIdentity});
   if(['/api/geography/quiz','/api/geography/catalog','/api/geography/import'].includes(path))return seasonalApi(request,env);
   if(path==='/api/nc/quiz'||path==='/api/nc/import')return ncApi(request,env);
@@ -100,8 +113,11 @@ export async function api(request,env,{verifyIdentity}={}){
   }
 }
 export default {
+  async scheduled(event,env,ctx){if(sessionsEnabled(env))ctx.waitUntil(maintainSessions(env));},
   async fetch(request,env){
     const url=new URL(request.url),path=url.pathname,language=requestLocale(request);
+    if(sessionsEnabled(env)&&path==='/auth/callback')return localizeApiResponse(await sessionApi(request,env),language);
+    if(sessionsEnabled(env)&&path==='/auth-config.mjs')return new Response('export const authConfig=Object.freeze('+JSON.stringify(publicServerAuthConfig(env))+');',{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-store'}});
     if(path.startsWith('/api/'))return localizeApiResponse(await api(request,env),language);
     if(!['GET','HEAD'].includes(request.method))return new Response(localizedServerText(t("worker-index:method_not_allowed_371b2688"),language),{status:405});
     const name=(['/play','/play/'].includes(path)||['/quiz','/quiz/'].includes(path)&&url.searchParams.has('geo'))?'/play.html':path==='/releases'||path==='/releases/'?'/releases.html':path==='/explore'||path==='/explore/'?'/explore.html':path==='/invite'||path==='/invite/'?'/invite.html':['/auth/callback','/','/index.html','/quiz','/quiz/','/trips','/trips/','/routes','/routes/','/statistics','/statistics/'].includes(path)?'/index.html':path==='/review'||path==='/review/'?'/review.html':path;

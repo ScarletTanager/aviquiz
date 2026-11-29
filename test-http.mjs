@@ -10,13 +10,15 @@ const origin='https://aviquiz.org';
 const auth=publicAuthConfig({PUBLIC_ORIGIN:origin,AUTH_ENABLED:'true',DATABASE_URL:'private-do-not-expose'});
 assert.equal(auth.redirect_uri,origin+'/auth/callback');assert.equal(auth.post_logout_redirect_uri,origin+'/');
 assert.ok(!JSON.stringify(auth).includes('private-do-not-expose'));
+const persistent=publicAuthConfig({PUBLIC_ORIGIN:origin,AUTH_ENABLED:'true',AUTH_SESSION_ENABLED:'true',AUTH_SESSION_KEYS:'private-key-ring'});
+assert.equal(persistent.sessionMode,'server');assert.ok(!JSON.stringify(persistent).includes('private-key-ring'));
 assert.throws(()=>publicAuthConfig({PUBLIC_ORIGIN:'https://user:password@aviquiz.org'}));
 assert.throws(()=>accountRequestHeaders('https://outside.example/api',origin,{}, {id_token:'test-token'}));
 assert.equal(accountRequestHeaders('/api/reviews',origin,{}, {id_token:'test-token',expired:false}).get('authorization'),'Bearer test-token');
 assert.equal(accountRequestHeaders('/api/reviews',origin,{}, {id_token:'test-token',expired:true}).get('authorization'),null);
 let forwarded;
 const env={PUBLIC_ORIGIN:origin,AUTH_ENABLED:'true',DB:{prepare(){return {async first(){return {ready:1};}};}}};
-const server=createHttpServer(env,{app:{async fetch(request){forwarded=request;return new Response('ok',{headers:{'content-type':'text/plain'}});}}});
+const server=createHttpServer(env,{app:{async fetch(request){forwarded=request;const response=new Response('ok',{headers:{'content-type':'text/plain'}});response.headers.append('set-cookie','a=1; Secure; HttpOnly');response.headers.append('set-cookie','b=2; Secure; HttpOnly');return response;}}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const port=server.address().port;
 function request(path,{method='GET',headers={},body}={}){
@@ -28,6 +30,7 @@ function request(path,{method='GET',headers={},body}={}){
 }
 try{
  assert.equal((await request('/healthz')).status,200);
+ assert.equal((await request('/api/example')).headers['set-cookie'].length,2);
  assert.equal((await request('/quiz',{headers:{host:'evil.example'}})).status,421);
  const config=await request('/auth-config.mjs');assert.equal(config.status,200);assert.ok(config.body.includes('https://aviquiz.org/auth/callback'));
  assert.equal((await request('/auth-config.mjs',{method:'HEAD'})).body,'');

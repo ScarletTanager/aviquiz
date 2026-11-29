@@ -295,3 +295,65 @@ API display messages are localized without changing shared translator state.
 standalone release includes the shared runtime for server adapters. This keeps
 message ownership separate from application behavior without adding a remote
 translation service. See [I18N.md](I18N.md).
+
+## Optional persistent server sessions
+
+When `AUTH_SESSION_ENABLED=true`, the existing public Cognito app client remains
+an identity provider, while AviQuiz owns deployment-local session persistence.
+The browser sends no refresh/ID/access tokens to JavaScript: a random 256-bit
+session ID is held in a Secure, HttpOnly, SameSite=Lax `__Host-` cookie. Only its
+SHA-256 digest is indexed in the RDBMS. AES-256-GCM protects the rotated refresh
+credential and verified identity, with environment origin and session digest bound
+as authenticated data. A separate 256-bit key ring per environment is runtime-only
+configuration, outside Git and release artifacts.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as AviQuiz API
+  participant D as SQLite / D1 / PostgreSQL
+  participant C as Cognito OAuth
+  B->>A: POST session/start (same origin)
+  A->>D: One-use encrypted PKCE/nonce transaction
+  A-->>B: Authorization URL + HttpOnly browser-binding cookie
+  B->>C: Authorization code + PKCE login
+  C-->>B: Callback authorization code
+  B->>A: Callback code + bound state
+  A->>D: Consume transaction
+  A->>C: Exchange code + PKCE verifier
+  A->>A: Verify signed ID token and nonce
+  A->>D: Encrypted session, hashed session ID
+  A-->>B: Persistent opaque HttpOnly cookie
+  B->>A: Protected same-origin API request
+  A->>D: Read session / claim renewal lease when needed
+  A->>C: Rotate refresh credential when needed
+  A->>D: Save encrypted rotated credential with revision guard
+  A->>A: Resolve current application account and permissions
+  A-->>B: Authorized application response
+```
+
+Modules `worker/session-api.mjs`, `session-store.mjs`, `session-provider.mjs` and
+`session-config.mjs` implement runtime-neutral OAuth orchestration, encryption and
+portable SQL. `server/session-config.mjs` loads protected files on standalone
+hosts. `dist/server-session-client.mjs` restores account UI and checks sessions on
+focus/reconnect and periodically while visible. `worker/cognito.mjs` verifies
+RS256 issuer/audience/expiry/token-use using bounded, trusted JWKS retrieval;
+only completed public key data is shared across requests.
+
+A compare-and-swap database lease serializes refresh-token rotation across tabs
+and server instances. Revision/revocation guards prevent late renewal from
+resurrecting a signed-out session. Transient provider/DB failures produce 503,
+retain the credential, and preserve browser account/history state for retry.
+Explicit invalid-grant, revocation or absolute expiry ends the session. No raw
+Bearer bypass is accepted in server-session mode. Every protected application
+operation still resolves current database permissions; a session is not an admin
+grant. Guest geographies and quizzes remain public and do not trigger renewal.
+
+Sign-out denies the session locally before attempting provider revocation. Failed
+upstream revocations are retried by bounded maintenance, exposed as a Worker
+scheduled handler or standalone `server/session-maintenance.mjs`. Migration 0005
+creates `auth_sessions` and `auth_login_transactions`; PostgreSQL runtime grants
+are explicit. Logical account/statistics snapshots exclude both tables. Feature
+activation, keys, timer provisioning, rollback and provider acceptance checks are
+separate operational steps in DEPLOYMENT.md. Until activated, the legacy OIDC
+browser flow remains available for a controlled rollout.

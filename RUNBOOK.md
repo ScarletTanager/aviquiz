@@ -809,3 +809,44 @@ After deploying this fix, verify Guaviare on an actual phone while navigating
 between departments and inspect fresh runtime logs. Keep TD-001 open for improved
 exception diagnostics; do not assume all 503s are resource exhaustion or have
 the same cause merely because this regression passes.
+
+## Persistent sign-in sessions
+
+Activation and protected key generation are documented in
+[DEPLOYMENT.md](DEPLOYMENT.md#persistent-sign-in-activation-separate-from-deploying-code).
+The code defaults to the existing sign-in flow until `AUTH_SESSION_ENABLED=true`.
+No deployment in this change activates server sessions automatically.
+
+- `/api/session` returns only authenticated status, verified profile, absolute
+  expiry and next-check interval. It never returns provider tokens. HTTP 503 means
+  temporary failure: the browser keeps its last known account state and retries.
+  Do not clear cookies or delete session rows as the first response to a 503.
+- An absent, revoked, expired, or definitively rejected refresh credential produces
+  guest status; users can still take guest quizzes. Absolute lifetime is 365 days
+  from initial issuance by default; rotation does not restart that clock. Browser
+  cookie clearing, private browsing, account restrictions, and provider revocation
+  can end it sooner. Existing Cognito credentials do not acquire changed lifetimes
+  retroactively: use a fresh sign-in after configuration changes.
+- Sign-out first records local revocation, immediately denying that session on new
+  authenticated requests. Provider failure queues a retry and still clears the
+  cookie. If the local database write fails, sign-out returns 503 and keeps the
+  cookie so the user can retry. Already-authorized in-flight requests may finish.
+- Run `node server/session-maintenance.mjs` under the deployed service environment
+  every minute, as described in deployment steps. It prints counts only. Monitor
+  pending counts with `SELECT COUNT(*) FROM auth_sessions WHERE
+  revocation_pending=1`; investigate rising counts, not individual encrypted
+  payloads. Never log cookies, authorization headers, callback query strings,
+  provider responses, or key-ring values.
+- Log events `session_callback_failed` and `session_request_unavailable` deliberately
+  omit credentials and provider messages. Check canonical origin/callback settings,
+  migration/grants, key availability, outbound HTTPS, provider health, DB health,
+  and the browser's response status. Never paste callback URLs into issue trackers.
+- Refreshes use a database lease, not a process-wide pending request, so multiple
+  instances/tabs share rotation safely. An abandoned lease expires after 30 seconds;
+  a caller may receive 503 while another refresh completes. Retry rather than
+  restarting the service. Completed public signing keys alone are cached in memory.
+- Browser/API clients use same-origin HttpOnly session cookies. Cookie-authenticated
+  writes require matching Origin and JSON; signed-in UI is not authorization.
+  Permissions and disabled-account checks continue to run server-side per request.
+  A Cognito-only change is detected on renewal, normally within an hour; an AviQuiz
+  account disable is enforced on the next protected application request.

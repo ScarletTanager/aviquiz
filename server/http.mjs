@@ -10,7 +10,7 @@ export function publicAuthConfig(config){
   const origin=new URL(config.PUBLIC_ORIGIN);
   if(origin.pathname!=='/'||origin.search||origin.hash||origin.username||origin.password)throw Error(t("server-http:public_origin_must_be_an_origin_766e8c93"));
   if(origin.protocol!=='https:'&&!['127.0.0.1','localhost'].includes(origin.hostname))throw Error(t("server-http:production_requires_https_5e0d4bcf"));
-  return {enabled:config.AUTH_ENABLED==='true',authority:config.AUTH_ISSUER||defaults.authority,
+  return {...(config.AUTH_SESSION_ENABLED==='true'?{sessionMode:'server'}:{}),enabled:config.AUTH_ENABLED==='true',authority:config.AUTH_ISSUER||defaults.authority,
     client_id:config.AUTH_CLIENT_ID||defaults.client_id,cognitoDomain:config.AUTH_DOMAIN||defaults.cognitoDomain,
     redirect_uri:origin.origin+'/auth/callback',post_logout_redirect_uri:origin.origin+'/'};
 }
@@ -51,7 +51,9 @@ export function createHttpServer(env,{app=application}={}){
       let response;
       if(url.pathname==='/auth-config.mjs'&&['GET','HEAD'].includes(req.method))response=new Response('export const authConfig=Object.freeze('+JSON.stringify(auth)+');\n',{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-store'}});
       else response=await app.fetch(new Request(url,{method:req.method,headers,...(body?{body}: {})}),env);
-      res.writeHead(response.status,Object.fromEntries(response.headers));
+      const outgoing=Object.fromEntries(response.headers);
+      if(response.headers.getSetCookie().length)outgoing['set-cookie']=response.headers.getSetCookie();
+      res.writeHead(response.status,outgoing);
       res.end(req.method==='HEAD'?undefined:Buffer.from(await response.arrayBuffer()));
     }catch{
       console.error(JSON.stringify({event:'request_failed',requestId:id}));

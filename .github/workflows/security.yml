@@ -33,6 +33,7 @@ jobs:
           npm run build:auth
           git diff --exit-code -- dist/oidc-client-ts.mjs dist/jwt-decode.mjs
           node test-auth.mjs
+          node test-session-client.mjs
       - name: Build and verify English message bundles
         run: |
           npm run build:i18n
@@ -54,6 +55,7 @@ jobs:
       - name: Build and check live review API authorization
         run: |
           node scripts/build-worker.mjs
+          node test-sessions.mjs
           node test-review.mjs
           node test-review-permissions.mjs
           node test-http.mjs

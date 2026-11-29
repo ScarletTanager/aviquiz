@@ -848,3 +848,80 @@ or additive schema during code rollback. No database restore was performed.
 Private detailed receipts are in `outputs/releases/alpha04-production-20261128/`
 at the workspace root. Staging remains version 60 with its existing access controls.
 The owner's geography-menu observations will be investigated separately.
+
+## Persistent sign-in activation (separate from deploying code)
+
+Server sessions are opt-in: `AUTH_SESSION_ENABLED=true`. Until activated, the
+existing browser OIDC flow remains in use. Activate in staging and verify there
+before production. No new AWS IAM principal, access key, or Cognito app-client
+secret is required. The existing public app client uses authorization code + PKCE
+and the OAuth token endpoint with refresh-token rotation.
+
+1. Confirm the app client has refresh validity **365 days**, access and ID validity
+   **1 hour**, refresh rotation enabled with **30-second** grace, and revocation
+   enabled. `ALLOW_REFRESH_TOKEN_AUTH` must be disabled. These account changes
+   require the operator's authorization; deployment does not perform them.
+2. Create **separate 256-bit encryption key rings for staging and production**.
+   The following local preparation writes protected files without printing keys:
+
+   ```sh
+   mkdir -m 700 -p "$HOME/.config/aviquiz"
+   node scripts/create-session-key.mjs --output "$HOME/.config/aviquiz/staging-session-keys.json"
+   node scripts/create-session-key.mjs --output "$HOME/.config/aviquiz/production-session-keys.json"
+   ```
+
+   Paths must be absolute and outside the source repository. Existing output files
+   are never overwritten. Do not paste the contents into chat, commit them, or put
+   them in shell arguments or release artifacts. Securely back them up separately.
+3. Apply database migration `0005_auth_sessions` with the existing migration
+   workflow. For PostgreSQL, apply `deploy/session-runtime-grants.sql` as schema
+   owner after migration; the runtime role needs CRUD on the two new tables.
+4. Provision each ring as protected **runtime configuration**, independently of
+   the code release. Standalone: install at `/etc/aviquiz/session-keys.json`, owned
+   by the service user (or root with a service-only group), mode `0600` or `0640`,
+   then set `AUTH_SESSION_KEYS_FILE` to that path. Sites: set `AUTH_SESSION_KEYS`
+   as a platform runtime **secret**, not a variable in the hosting manifest.
+   Configure one source only. Neither key files nor resolved values are packaged.
+5. Set `AUTH_ENABLED=true`, `AUTH_SESSION_ENABLED=true`, `AUTH_SESSION_DAYS=365`,
+   and the correct `PUBLIC_ORIGIN` for that deployment. Preserve the existing
+   issuer, public client ID, domain and `/auth/callback` plus `/` logout URLs.
+   HTTPS is required. Standalone startup rejects missing or unprotected keys.
+6. Start/restart using the normal deployment workflow. Verify `/auth-config.mjs`
+   exposes `sessionMode: "server"` and **no encryption keys**. Sign in freshly;
+   existing legacy browser tokens are not imported. Verify close/reopen, another
+   tab, renewal after an hour, sign-out across tabs, and uninterrupted guest quizzes
+   with the actual provider. This provider acceptance test is still required before
+   enabling in production; offline tests do not change Cognito settings.
+7. Run session maintenance every minute under the same protected runtime
+   environment. On standalone, the command is
+   `node server/session-maintenance.mjs`; use a systemd timer with the service's
+   existing EnvironmentFile, user and working directory. Never source an untrusted
+   environment file in a shell. Sites exposes a `scheduled` Worker handler; arrange
+   an equivalent platform schedule before activation. The code deployment alone
+   does not create a timer or cron trigger. Maintenance retries up to 20 pending
+   provider revocations and removes up to 100 expired rows of each kind per run.
+
+Persistent sessions are deployment-local. The logical account/statistics snapshot
+import/export deliberately excludes `auth_sessions` and `auth_login_transactions`.
+Moving data between staging and production must not move signed-in sessions.
+Database backups may contain encrypted sessions; protect these and the separate
+key backups. Restore sessions only to the same trusted environment.
+
+To roll back activation, set `AUTH_SESSION_ENABLED=false` and restart. The legacy
+flow requires fresh sign-in. Keep the new tables and keys; do not roll back an
+applied migration. Rollback disables cookie authentication but does not revoke
+already-issued provider credentials; maintenance/revocation should be addressed
+explicitly rather than deleting pending rows.
+
+For encryption-key rotation, create a new ring with retained old keys:
+
+```sh
+node scripts/create-session-key.mjs --output /protected/new-session-keys.json --previous /protected/current-session-keys.json
+```
+
+Provision the new ring through the same secure runtime path and restart. New writes
+use its active key; existing sessions decrypt using retained key IDs and are
+re-encrypted on renewal. Retain prior keys for the maximum remaining session
+lifetime, including backups. Removing a key forces affected users to sign in again
+and prevents queued credentials encrypted with it from being revoked. Never reuse
+keys across environments.

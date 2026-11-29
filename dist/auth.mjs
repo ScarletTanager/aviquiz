@@ -5,6 +5,12 @@ import {getUserManager} from './auth-session.mjs';
 const button = document.getElementById('account-action');
 const status = document.getElementById('account-status');
 async function initialize() {
+  if(authConfig.enabled&&authConfig.sessionMode==='server'){
+    // Remove only the superseded OIDC user entry; retain quiz history/preferences.
+    try{sessionStorage.removeItem('oidc.user:'+authConfig.authority+':'+authConfig.client_id);}catch{}
+    const {initializeServerSignIn}=await import('./server-session-client.mjs');
+    return initializeServerSignIn({button,status});
+  }
   const settings = managerSettings(authConfig, location.origin);
   if (!settings) return; // No discovery or AWS requests before explicit activation.
   const manager = await getUserManager();

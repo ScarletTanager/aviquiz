@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {initializeServerSignIn} from './dist/server-session-client.mjs';
+const win=new EventTarget(),doc=new EventTarget(),button=new EventTarget();button.hidden=true;button.disabled=false;
+const status={textContent:''},invite={hidden:true};doc.getElementById=()=>invite;doc.visibilityState='visible';
+let assigned,scheduled,cleared,mode='user',events=0,requests=[];
+win.location={href:'https://quiz.example/?auth=complete',assign:url=>assigned=url};win.history={replaceState(_a,_b,url){assert.equal(url,'/');}};
+win.setTimeout=(fn,ms)=>{scheduled=ms;return 1;};win.clearTimeout=()=>cleared=true;
+win.addEventListener('aviquiz-account-changed',()=>events++);
+const request=async(url,options)=>{
+ requests.push({url,options});if(mode==='failure')return new Response('',{status:503});
+ if(url==='/api/session')return Response.json(mode==='guest'?{authenticated:false}:{authenticated:true,profile:{sub:'person',email:'person@example.org'},checkAfter:10000});
+ if(url==='/api/account/enroll')return Response.json({kind:'user',permissions:['users.invite']});
+ if(url==='/api/session/logout')return Response.json({signedOut:true,url:'https://login.example/logout'});
+ if(url==='/api/session/start')return Response.json({url:'https://login.example/authorize'});
+ throw Error('Unexpected URL');
+};
+const controller=await initializeServerSignIn({win,doc,button,status,request});
+assert.equal(button.textContent,'Sign out');assert.equal(invite.hidden,false);assert.equal(scheduled,10000);assert.ok(events>=1);
+mode='failure';await controller.refresh();assert.equal(button.textContent,'Sign out');assert.equal(scheduled,60000);
+assert.equal(invite.hidden,false);assert.match(status.textContent,/unavailable/);
+mode='user';button.dispatchEvent(new Event('click'));await new Promise(resolve=>setTimeout(resolve,0));assert.equal(assigned,'https://login.example/logout');assert.equal(button.textContent,'Sign in');assert.equal(invite.hidden,true);
+mode='guest';await controller.refresh();button.disabled=false;button.dispatchEvent(new Event('click'));await new Promise(resolve=>setTimeout(resolve,0));assert.equal(assigned,'https://login.example/authorize');
+assert.ok(requests.filter(x=>x.options).every(x=>x.options.headers['content-type']==='application/json'&&!x.options.headers.authorization));
+controller.close();assert.equal(cleared,true);
+console.log('Server-session client: signed-in restoration, enrollment/permissions, transient preservation, sign-out and sign-in actions passed.');
