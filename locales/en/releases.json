@@ -30,5 +30,8 @@
   "alpha06Navigation": "A compact navigation menu and one-level location browsing with Back controls make it easier to choose where to practice on a phone.",
   "alpha06Questions": "Photos and typed-answer controls fit smaller screens better. The answer field no longer takes focus automatically on narrow or touch-capable devices.",
   "alpha06Controls": "Larger touch targets and improved help, photo zoom, credits and storage dialogs make controls easier to use.",
-  "alpha06Interruptions": "Audio pauses when you leave or background the page and does not restart automatically. Repeated Next taps cannot advance an unanswered question or record a completed quiz twice."
+  "alpha06Interruptions": "Audio pauses when you leave or background the page and does not restart automatically. Repeated Next taps cannot advance an unanswered question or record a completed quiz twice.",
+  "alpha07Intro": "Includes all features and improvements from v0.2.0-alpha.6, with more reliable location browsing.",
+  "alpha07Directories": "Improved department-to-hotspot navigation, including the hotspot list for Guaviare, Colombia.",
+  "alpha07Recovery": "An interrupted location or quiz-loading request no longer leaves later requests waiting on its unfinished work."
 }

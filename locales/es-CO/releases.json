@@ -30,5 +30,8 @@
   "alpha06Navigation": "Un menú de navegación compacto y la selección de ubicaciones por niveles, con controles para volver, facilitan elegir dónde practicar desde el celular.",
   "alpha06Questions": "Las fotos y los controles para escribir la respuesta se adaptan mejor a pantallas pequeñas. El campo de respuesta ya no recibe el foco automáticamente en dispositivos táctiles o con pantallas estrechas.",
   "alpha06Controls": "Controles táctiles más grandes y mejoras en la ayuda, la ampliación de fotos, los créditos y los diálogos de almacenamiento facilitan el uso del sitio.",
-  "alpha06Interruptions": "El audio se pausa al salir de la página o dejarla en segundo plano y no se reanuda automáticamente. Tocar Siguiente varias veces no permite saltarse una pregunta sin responder ni registrar dos veces un cuestionario terminado."
+  "alpha06Interruptions": "El audio se pausa al salir de la página o dejarla en segundo plano y no se reanuda automáticamente. Tocar Siguiente varias veces no permite saltarse una pregunta sin responder ni registrar dos veces un cuestionario terminado.",
+  "alpha07Intro": "Incluye todas las funciones y mejoras de v0.2.0-alpha.6, con una navegación por ubicaciones más confiable.",
+  "alpha07Directories": "Mejoras al pasar de un departamento a sus puntos de observación, incluida la lista de Guaviare, Colombia.",
+  "alpha07Recovery": "Una solicitud interrumpida al cargar una ubicación o un cuestionario ya no deja las siguientes solicitudes esperando a que termine."
 }
