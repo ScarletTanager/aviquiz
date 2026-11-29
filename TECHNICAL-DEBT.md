@@ -1,8 +1,38 @@
 # Technical debt
 
+## TD-002: Share sign-in state across browser tabs
+
+Priority: Highest. Status: Open; implementation explicitly deferred by Sandy.
+Recorded November 29, 2026.
+
+Reported production behavior on alpha.7: signing in in one tab does not sign in a
+second tab. Reloading a previously anonymous tab after signing in elsewhere also
+fails to restore the signed-in account. The desired scope is all tabs for the same
+AviQuiz origin and browser profile. The report does not establish a backend cause.
+
+Acceptance criteria:
+
+- Sign in in tab A, then open tab B: tab B restores the same signed-in account.
+- Open anonymous tab A, sign in in tab B, then reload A: A shows the signed-in account.
+- Verify cross-tab sign-out and account changes cannot leave stale authorization
+  or mix different users' statistics; server permission checks remain authoritative.
+- Cover English/Spanish account UI, browser restart/renewal behavior and guest
+  quizzes. Do not expose provider credentials in browser-readable persistent storage.
+- Evaluate the existing undeployed persistent-session work against these cases;
+  its presence on dev is not evidence that production is fixed. Deploy only through
+  the approved staging/testing/production flow when the work is resumed.
+
+No session implementation, activation, key provisioning or deployment is authorized
+by this debt-recording request.
+
 ## TD-001: Improve geography and seasonal-data error handling
 
 Status: Open. Recorded November 28, 2026.
+
+November 29 follow-up: alpha.7 passed staging and production navigation checks,
+including fresh reads after canceled requests. Luis Miguel reported that the
+Colombia department navigation issue appears resolved for him. The broader
+diagnostics and recovery work below remains open.
 
 November 28 follow-up: Guaviare and Boyacá directory requests produced a Worker
 runtime cancellation reporting that the code had hung without a response. The
