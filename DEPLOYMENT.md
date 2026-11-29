@@ -925,3 +925,25 @@ re-encrypted on renewal. Retain prior keys for the maximum remaining session
 lifetime, including backups. Removing a key forces affected users to sign in again
 and prevents queued credentials encrypted with it from being revoked. Never reuse
 keys across environments.
+
+
+## Production handoff - November 29, 2026: alpha.7
+
+Approved staging version 63 was promoted as `v0.2.0-alpha.7`, unchanged source
+`2246f78072a3b2e23efa331a03efb2ac2ce93a76`; its November 29 packaging date
+was retained. Production is `/srv/aviquiz/releases/aviquiz-50164aca9ab18e7e`,
+with `/srv/aviquiz/releases/aviquiz-28f0911786bd6851` retained for rollback.
+No environment changes or new migrations were needed; restore the old symlink
+and restart to roll back code, without restoring the database or changing Spaces.
+Archive SHA-256: `10f397093f785f3d5d37a06fa73aac1c950a8cde6d9272d443c6471393363fcc`.
+Runtime dependencies were reused only after both package manifests compared equal.
+
+The verified native backup is
+`/root/aviquiz-backups/pre-alpha07-2026-11-29T14-28-03.987Z.dump` (77,508 bytes).
+All GitHub checks, isolated smoke checks, 18 exact seasonal API comparisons,
+annotation parity and guest restrictions passed. English/Spanish mobile navigation
+passed after canceled requests; fresh logs showed zero request-failure events.
+Serving revision remains `a0cfe40c46fc0ae4a808e2c09c277700bb5d11da77039bfecba45c81fea558cd`,
+using private Spaces. Persistent-session changes and keys remain undeployed.
+Detailed private receipts: `outputs/releases/alpha07-production-20261129/` at the
+workspace root. Staging remains version 63 with its existing access controls.
