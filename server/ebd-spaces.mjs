@@ -1,3 +1,4 @@
+import {AppFault} from '../shared/diagnostics.mjs';
 // DigitalOcean only: explicit endpoint and credentials, never AWS's default chain.
 import {S3Client,GetObjectCommand,HeadObjectCommand,PutObjectCommand} from '@aws-sdk/client-s3';
 import fs from 'node:fs/promises';
@@ -9,7 +10,7 @@ export function privateSpacesLookup(requirePrivate=true,lookup=dns.lookup){retur
  if(typeof options==='number')options={family:options};
  lookup(host,{...options,all:true,family:4},(error,addresses)=>{
   if(error)return callback(error);
-  if(!addresses.length||requirePrivate&&addresses.some(a=>!isPrivateIPv4(a.address)))return callback(Error('Spaces private DNS resolution required'));
+  if(!addresses.length||requirePrivate&&addresses.some(a=>!isPrivateIPv4(a.address)))return callback(new AppFault('AQ-STORE-001',{operation:'storage.private_dns'}));
   if(options?.all)callback(null,addresses);else callback(null,addresses[0].address,4);
  });
 };}
@@ -24,17 +25,17 @@ export async function spacesEbdBucket(config,{writable=false,client:provided}={}
   client=new S3Client({endpoint,region:'us-east-1',forcePathStyle:false,maxAttempts:3,followRegionRedirects:false,requestChecksumCalculation:'WHEN_REQUIRED',responseChecksumValidation:'WHEN_REQUIRED',credentials:{accessKeyId:config.SPACES_ACCESS_KEY_ID,secretAccessKey},requestHandler:{connectionTimeout:5000,requestTimeout:30000,httpsAgent:new https.Agent({keepAlive:true,maxSockets:8,lookup:privateSpacesLookup(config.SPACES_REQUIRE_PRIVATE!=='false')})}});
  }
  const keyOf=key=>{if(!/^[a-f0-9]{64}$/.test(key))throw Error('Invalid serving object key');return {Bucket:bucket,Key:key};};
- async function send(command){try{return await client.send(command);}catch(e){if(e?.$metadata?.httpStatusCode===404||e.name==='NoSuchKey'||e.name==='NotFound')return null;const failure=Error('Spaces object request failed');failure.providerStatus=e?.$metadata?.httpStatusCode||null;failure.providerCode=['AccessDenied','InvalidAccessKeyId','SignatureDoesNotMatch','PreconditionFailed','NotImplemented','SlowDown','NoSuchBucket'].includes(e.name)?e.name:'SpacesRequestFailed';throw failure;}}
+ async function send(command){try{return await client.send(command);}catch(e){if(e?.$metadata?.httpStatusCode===404||e.name==='NoSuchKey'||e.name==='NotFound')return null;const failure=Error('Spaces object request failed',{cause:e});failure.retryHandled=true;if(Number.isInteger(e?.$metadata?.attempts))failure.providerAttempts=e.$metadata.attempts;failure.providerStatus=e?.$metadata?.httpStatusCode||null;failure.providerCode=['AccessDenied','InvalidAccessKeyId','SignatureDoesNotMatch','PreconditionFailed','NotImplemented','SlowDown','NoSuchBucket'].includes(e.name)?e.name:'SpacesRequestFailed';throw failure;}}
  const api={
   async head(key){const r=await send(new HeadObjectCommand(keyOf(key)));return r?{size:r.ContentLength}:null;},
   async get(key,{range}={}){
    if(range&&(!Number.isSafeInteger(range.offset)||range.offset<0||!Number.isSafeInteger(range.length)||range.length<1||range.length>MAX))throw Error('Invalid serving object range');
    const r=await send(new GetObjectCommand({...keyOf(key),...(range?{Range:`bytes=${range.offset}-${range.offset+range.length-1}`}:{})}));if(!r)return null;
    try{
-    if(!Number.isSafeInteger(r.ContentLength)||r.ContentLength<1||r.ContentLength>MAX||range&&(r.ContentLength!==range.length||!r.ContentRange?.startsWith(`bytes ${range.offset}-${range.offset+range.length-1}/`)))throw Error('Invalid Spaces object response');
+    if(!Number.isSafeInteger(r.ContentLength)||r.ContentLength<1||r.ContentLength>MAX||range&&(r.ContentLength!==range.length||!r.ContentRange?.startsWith(`bytes ${range.offset}-${range.offset+range.length-1}/`)))throw new AppFault('AQ-DATA-003',{operation:'storage.response_validation'});
     const parts=[];let length=0;
-    for await(const part of r.Body){length+=part.length;if(length>r.ContentLength)throw Error('Oversized Spaces object');parts.push(part);}
-    if(length!==r.ContentLength)throw Error('Incomplete Spaces object');const bytes=Buffer.concat(parts,length);return {arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};
+    for await(const part of r.Body){length+=part.length;if(length>r.ContentLength)throw new AppFault('AQ-DATA-003',{operation:'storage.response_validation'});parts.push(part);}
+    if(length!==r.ContentLength)throw new AppFault('AQ-DATA-003',{operation:'storage.response_validation'});const bytes=Buffer.concat(parts,length);return {arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};
    }finally{r.Body?.destroy?.();}
   },
   close(){client.destroy?.();}

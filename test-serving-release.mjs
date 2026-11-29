@@ -43,15 +43,15 @@ try{
  assert.equal(queueRefs.length,5);
  const firstLoads=queueRefs.slice(0,4).map(ref=>readMetadata(firstScope.EBD_BUCKET,ref,'aviquiz-navigation-shard-v1'));
  try{assert.equal(queueReads,4);const secondScope=servingRequest({...env,EBD_BUCKET:blocked});await within(readMetadata(secondScope.EBD_BUCKET,queueRefs[4],'aviquiz-navigation-shard-v1'));}finally{releaseQueue();await Promise.all(firstLoads);}
- const bad={get:async()=>({arrayBuffer:async()=>new Uint8Array([1]).buffer})};await assert.rejects(()=>readMetadata(bad,registry.packages[0].birds,'aviquiz-bird-index-v1'),/Corrupt/);
+ const bad={get:async()=>({arrayBuffer:async()=>new Uint8Array([1]).buffer})};await assert.rejects(()=>readMetadata(bad,registry.packages[0].birds,'aviquiz-bird-index-v1'),error=>error.appCode==='AQ-DATA-003');
  await assert.rejects(()=>readMetadata(bucket,{...registry.packages[0].birds,rawBytes:2**30},'aviquiz-bird-index-v1'));
- await assert.rejects(()=>readMetadata(bucket,registry.packages[0].birds,'unknown'),/schema/);
+ await assert.rejects(()=>readMetadata(bucket,registry.packages[0].birds,'unknown'),error=>error.appCode==='AQ-DATA-003');
  const noPhotos={...env,EBD_BUCKET:{async get(key,options){return key===Object.values(registry.species)[0].sha256?null:bucket.get(key,options);}}};
  assert.equal((await seasonalApi(new Request('https://quiz.example/api/geography/quiz?place=CO&from=2000-09-01&to=2000-09-30'),noPhotos)).status,503);
  assert.equal((await seasonalApi(new Request('https://quiz.example/api/geography/catalog'),{})).status,200,'summary needs no object IO');
  const scoped=await placePackage(env,'CO');const species=await speciesRecords(env,scoped.pkg,[0]);assert.equal(species.size,1);
  const refs=servingObjects(registry);assert.equal(refs.length,new Set(refs.map(r=>r.sha256)).size);
  for(const ref of refs)assert.equal((await fs.stat(path.join(objects,ref.sha256))).size,ref.bytes);
- const invalid={...env,SEASONAL_RELEASE:{...registry,schema:'future-format'}};await assert.rejects(()=>navigationRecord(invalid,'CO'),/Unsupported/);
+ const invalid={...env,SEASONAL_RELEASE:{...registry,schema:'future-format'}};await assert.rejects(()=>navigationRecord(invalid,'CO'),error=>error.appCode==='AQ-DATA-003');
  console.log('Passed portable serving release: deterministic objects, cross-country metadata deduplication, country/subregion/hotspot quizzes, supported navigation, digest/schema/size checks, missing-object failure, metadata cache, object inventory, and summary without object IO.');
 }finally{await fs.rm(objects,{recursive:true,force:true});}

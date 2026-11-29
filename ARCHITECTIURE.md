@@ -357,3 +357,22 @@ are explicit. Logical account/statistics snapshots exclude both tables. Feature
 activation, keys, timer provisioning, rollback and provider acceptance checks are
 separate operational steps in DEPLOYMENT.md. Until activated, the legacy OIDC
 browser flow remains available for a controlled rollout.
+
+## Operator diagnostics and error contracts
+
+`shared/diagnostics.mjs` defines stable `AQ-*` categories and readable operator
+messages, preserves safe cause codes/application source locations, and supplies
+per-request correlation shared by the Worker and standalone HTTP adapter.
+Geography requests emit start/completion records; failures/retries/degraded results
+include operation, duration and applicable serving/package/object revisions.
+Raw exceptions, headers, provider bodies, query strings and user records are never
+serialized. Public errors remain localized with safe references and retry controls.
+
+The geography/seasonal paths classify dependency/cache/integrity failures and retain
+last-good metadata. Only known transient reads retry; writes and integrity failures
+do not. Existing SDK retries are not multiplied. Unclassified failures stay unknown;
+older 5xx handlers lacking cause details are explicitly marked `AQ-APP-002`.
+A read-only standalone `server/diagnose-serving.mjs` probes a deployed object hash
+under existing protected runtime configuration. See `docs/error-codes.md` and the
+code-based RUNBOOK procedures for diagnosis, correction and verification. Abrupt
+platform termination still requires host/runtime outcome and resource evidence.

@@ -188,6 +188,7 @@ node test-review-permissions.mjs
 node test-invitations.mjs
 node test-http.mjs
 node test-geography.mjs
+node test-diagnostics.mjs
 AVIQUIZ_PYTHON=python3.13 node test-geography-deployment.mjs
 node test-seasonal.mjs
 node test-ebd-files.mjs
@@ -946,3 +947,22 @@ Serving revision remains `a0cfe40c46fc0ae4a808e2c09c277700bb5d11da77039bfecba45c
 using private Spaces. Persistent-session changes and keys remain undeployed.
 Detailed private receipts: `outputs/releases/alpha07-production-20261129/` at the
 workspace root. Staging remains version 63 with its existing access controls.
+
+
+## Diagnostic release verification
+
+The TD-001 change introduces `shared/diagnostics.mjs`, the runtime `AQ-*` contract
+and a read-only standalone `server/diagnose-serving.mjs` object probe. Both source
+files must be in the production artifact; the packager includes and hashes them.
+No schema migration, geography-data replacement, session activation or credential
+change is required by diagnostics alone. Do not activate unrelated dev features
+merely to deploy logging improvements.
+
+Run `node test-diagnostics.mjs`, geography/serving/Spaces tests, bilingual checks,
+HTTP and cross-provider regressions before staging. Fault injection belongs in
+local fixtures or an explicitly authorized isolated test environment, never by
+deleting production objects, revoking live credentials or triggering invitations.
+Verify staged request IDs, start/completion events, code/readable-message pairs,
+localized references and selection-preserving retry controls. Follow the new
+RUNBOOK procedure as an operator before closing TD-001; retain the tested commit
+and sanitized verification receipt for production approval.

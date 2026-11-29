@@ -1,3 +1,4 @@
+import {reportFailure,fault} from '../shared/diagnostics.mjs';
 import {t,resourcesFor} from '../dist/i18n.mjs';
 import {cookieLocale} from '../dist/locale-preference.mjs';
 import http from 'node:http';
@@ -26,7 +27,7 @@ async function bodyFor(request,limit){
 export function createHttpServer(env,{app=application}={}){
   const origin=new URL(env.PUBLIC_ORIGIN),auth=publicAuthConfig(env);
   const server=http.createServer({maxHeaderSize:32768,headersTimeout:10000,requestTimeout:15000},async(req,res)=>{
-    const id=randomUUID();
+    const id=randomUUID(),context={requestId:id,startedAt:performance.now()};
     res.setHeader('x-request-id',id);
     try{
       if(!req.url?.startsWith('/')||req.url.startsWith('//')){res.writeHead(400);res.end();return;}
@@ -50,15 +51,15 @@ export function createHttpServer(env,{app=application}={}){
       }
       let response;
       if(url.pathname==='/auth-config.mjs'&&['GET','HEAD'].includes(req.method))response=new Response('export const authConfig=Object.freeze('+JSON.stringify(auth)+');\n',{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-store'}});
-      else response=await app.fetch(new Request(url,{method:req.method,headers,...(body?{body}: {})}),env);
+      else response=await app.fetch(new Request(url,{method:req.method,headers,...(body?{body}: {})}),{...env,REQUEST_DIAGNOSTICS:context});
       const outgoing=Object.fromEntries(response.headers);
       if(response.headers.getSetCookie().length)outgoing['set-cookie']=response.headers.getSetCookie();
       res.writeHead(response.status,outgoing);
       res.end(req.method==='HEAD'?undefined:Buffer.from(await response.arrayBuffer()));
-    }catch{
-      console.error(JSON.stringify({event:'request_failed',requestId:id}));
+    }catch(error){
+      const failure=reportFailure(fault(error),context,{operation:req.url==='/healthz'?'http.health':'http.request'});
       if(!res.headersSent)res.writeHead(503,{'content-type':'application/json','cache-control':'no-store','content-language':cookieLocale(req.headers.cookie),'vary':'Cookie'});
-      res.end(JSON.stringify({error:resourcesFor(cookieLocale(req.headers.cookie))["server-http"].service_temporarily_unavailable_9a6e032d}));
+      res.end(JSON.stringify({error:resourcesFor(cookieLocale(req.headers.cookie))["server-http"].service_temporarily_unavailable_9a6e032d,code:failure.appCode,requestId:id,retryable:false}));
     }
   });
   server.maxConnections=128;

@@ -1,33 +1,19 @@
 # Technical debt
 
-## TD-002: Share sign-in state across browser tabs
-
-Priority: Highest. Status: Open; implementation explicitly deferred by Sandy.
-Recorded November 29, 2026.
-
-Reported production behavior on alpha.7: signing in in one tab does not sign in a
-second tab. Reloading a previously anonymous tab after signing in elsewhere also
-fails to restore the signed-in account. The desired scope is all tabs for the same
-AviQuiz origin and browser profile. The report does not establish a backend cause.
-
-Acceptance criteria:
-
-- Sign in in tab A, then open tab B: tab B restores the same signed-in account.
-- Open anonymous tab A, sign in in tab B, then reload A: A shows the signed-in account.
-- Verify cross-tab sign-out and account changes cannot leave stale authorization
-  or mix different users' statistics; server permission checks remain authoritative.
-- Cover English/Spanish account UI, browser restart/renewal behavior and guest
-  quizzes. Do not expose provider credentials in browser-readable persistent storage.
-- Evaluate the existing undeployed persistent-session work against these cases;
-  its presence on dev is not evidence that production is fixed. Deploy only through
-  the approved staging/testing/production flow when the work is resumed.
-
-No session implementation, activation, key provisioning or deployment is authorized
-by this debt-recording request.
-
 ## TD-001: Improve geography and seasonal-data error handling
 
-Status: Open. Recorded November 28, 2026.
+Priority: Highest (Sandy’s November 29 direction).
+Status: Implemented on dev; staging/operator verification pending.
+Recorded November 28, 2026.
+
+November 29 implementation: added the stable `AQ-*` catalog and code-specific
+runbook procedures; shared request correlation/lifecycle logs; typed geography,
+seasonal, object-store, provider and cache failures; bounded transient-read retries
+without multiplying SDK retries; explicit degraded-success warnings; localized
+references and selection-preserving retry controls; a read-only standalone serving
+object probe; fault/redaction/retention/recovery tests and CI coverage. The current
+production release is unchanged. Verify an actual staged incident and recovery
+through the new runbook before closing TD-001. No session activation is included.
 
 November 29 follow-up: alpha.7 passed staging and production navigation checks,
 including fresh reads after canceled requests. Luis Miguel reported that the
@@ -73,3 +59,45 @@ Work to complete:
 Done when a reproduced failure can be traced to its failing operation using
 sanitized logs, the user can recover without losing the selected geography,
 and tests cover the relevant failure and recovery paths.
+
+## TD-002: Share sign-in state across browser tabs
+
+Priority: Next after TD-001. Status: Open; implementation explicitly deferred by Sandy.
+Recorded November 29, 2026.
+
+Reported production behavior on alpha.7: signing in in one tab does not sign in a
+second tab. Reloading a previously anonymous tab after signing in elsewhere also
+fails to restore the signed-in account. The desired scope is all tabs for the same
+AviQuiz origin and browser profile. The report does not establish a backend cause.
+
+Acceptance criteria:
+
+- Sign in in tab A, then open tab B: tab B restores the same signed-in account.
+- Open anonymous tab A, sign in in tab B, then reload A: A shows the signed-in account.
+- Verify cross-tab sign-out and account changes cannot leave stale authorization
+  or mix different users' statistics; server permission checks remain authoritative.
+- Cover English/Spanish account UI, browser restart/renewal behavior and guest
+  quizzes. Do not expose provider credentials in browser-readable persistent storage.
+- Evaluate the existing undeployed persistent-session work against these cases;
+  its presence on dev is not evidence that production is fixed. Deploy only through
+  the approved staging/testing/production flow when the work is resumed.
+
+No session implementation, activation, key provisioning or deployment is authorized
+by this debt-recording request.
+
+## TD-003: Migrate remaining legacy failure handlers to structured causes
+
+Priority: After the currently prioritized items. Status: Open.
+Recorded November 29, 2026.
+
+TD-001 establishes the diagnostic contract and instruments geography/seasonal
+paths plus the outer HTTP/Worker boundary. Some older account, invitation, review,
+statistics and session handlers still return sanitized 5xx responses after dropping
+cause details. The outer boundary labels those responses `AQ-APP-002`; this is an
+explicit instrumentation gap and does not reveal the original failure.
+
+Audit these handlers and background jobs individually, preserving safe causes,
+request correlation, localized messages and existing security/consent behavior.
+Add appropriate catalog/runbook entries and fault tests. Do not log credentials,
+change authentication flows, retry writes or send invitations as diagnostic probes.
+This follow-up is distinct from TD-002's deferred cross-tab sign-in behavior.

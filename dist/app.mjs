@@ -1,3 +1,4 @@
+import {apiFailure} from './api-errors.mjs';
 import {calendarWindowLabel} from './geography-core.mjs';
 import {t,locale} from './i18n.mjs';
 import {statisticsControls} from './statistics-client.mjs';
@@ -221,7 +222,7 @@ async function openGeographyQuiz(token){
     const ncResponse=await fetch('/api/geography/quiz?'+new URLSearchParams({place:selection.id,from:selection.start,to:selection.end,single:String(selection.single),family:selection.family}));
     if(token!==navigationToken)return;
     if(ncResponse.status!==404){
-      const nc=await ncResponse.json();if(!ncResponse.ok)throw Error(nc.error);
+      const nc=await ncResponse.json();if(!ncResponse.ok)throw apiFailure(ncResponse,nc,t('common:requestRetry'));
       if(!nc.pool.length)throw Error(t("app:no_species_with_verified_photos_match_this_location_sea_91302e95"));
       const scope={name:nc.placeName||selection.id};
       const route={geography:true,title:(scope?.name||selection.id)+' · '+calendarWindowLabel(selection.start,selection.end),pool:nc.pool,count:selection.count,returnUrl:'/explore?'+new URLSearchParams({geo:selection.id,from:selection.start,to:selection.end,trail:query.get('trail')||'',allSpecies:String(selection.allSpecies),questions:String(selection.count),family:selection.family,single:String(selection.single)})};

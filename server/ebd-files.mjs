@@ -1,3 +1,4 @@
+import {AppFault} from '../shared/diagnostics.mjs';
 import {t} from '../dist/i18n.mjs';
 // Read-only R2-compatible range reads for immutable, packaged serving artifacts.
 import fs from 'node:fs/promises';
@@ -24,6 +25,6 @@ export async function fileEbdBucket(directory,{optional=false}={}){
     return {arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};
    }finally{await file.close();}
   },
-  async put(){throw Error(t("server-ebd-files:packaged_ebd_serving_data_is_read_only_25c6c4d3"));}
+  async put(){throw new AppFault('AQ-STORE-001',{operation:'storage.read_only'});}
  };
 }

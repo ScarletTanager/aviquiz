@@ -1,3 +1,4 @@
+import {apiFailure} from './api-errors.mjs';
 import {t,locale} from './i18n.mjs';
 import {accountFetch} from './auth-session.mjs';
 import {familyName,familyLabel} from './quiz.mjs';
@@ -24,7 +25,8 @@ $('geo-month').value=String(today.getMonth()+1);
 let nodes=[],catalog,birds=[],selected=null,columns=[],request=0,previewRequest=0,preview={pool:[],places:[]};
 let eligibleCount=0;
 let allFamilies=[];
-let compactDepth=0;
+let compactDepth=0,directoryRetry=null;
+$('geo-retry').hidden=true;$('geo-preview-retry').hidden=true;
 function updateFamilies(species){
  const previous=$('geo-family').value,represented=new Set(species.map(b=>familyName(b.family)));
  const choices=[...new Set([...allFamilies,...represented])].filter(f=>$('geo-show-all-families').checked||represented.has(f));
@@ -40,6 +42,7 @@ function updateQuestionCount(){
 const make=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};
 async function updatePreview(){
  const previewToken=++previewRequest;
+ $('geo-preview-retry').hidden=true;
  $('geo-error').textContent='';$('geo-start-quiz').disabled=true;eligibleCount=0;updateQuestionCount();
  if(!selected||['world','continent'].includes(selected.kind)){$('geo-configuration').hidden=true;return;}
  $('geo-configuration').hidden=false;$('geo-selected-heading').textContent=t("geography-ui:quiz_scope_7b66aa20")+selected.name;
@@ -49,7 +52,7 @@ async function updatePreview(){
   const ncResponse=await fetch('/api/geography/quiz?'+new URLSearchParams({place:selected.id,from:$('geo-start').value,to:$('geo-end').value,single:String($('geo-single').checked),family:'all'}));
   if(previewToken!==previewRequest)return;
   if(ncResponse.status!==404){
-   const nc=await ncResponse.json();if(!ncResponse.ok)throw Error(nc.error);
+   const nc=await ncResponse.json();if(!ncResponse.ok)throw apiFailure(ncResponse,nc,t('common:requestRetry'));
    updateFamilies(nc.species);const family=$('geo-family').value;
    nc.species=nc.species.filter(b=>family==='all'||familyName(b.family)===family);nc.pool=nc.pool.filter(b=>family==='all'||familyName(b.family)===family);
    preview={pool:nc.pool,places:[selected]};$('geo-sample').closest('label').hidden=true;
@@ -63,7 +66,7 @@ async function updatePreview(){
   const family=$('geo-family').value,available=preview.pool.filter(b=>family==='all'||familyName(b.family)===family);
   $('geo-coverage').textContent=preview.places.length?t("geography-ui:limited_pilot_coverage_supported_place_s_for_these_date_cc0890df", {v0:(preview.places.length),v1:(available.length),v2:(selected.name)}):t("geography-ui:no_supported_seasonal_species_list_yet_for_across_these_417465f5", {v0:(selected.name)});
   eligibleCount=available.length;updateQuestionCount();$('geo-start-quiz').disabled=!available.length||!$('geo-sample').checked;
- }catch(error){if(previewToken===previewRequest)$('geo-error').textContent=error.message;}
+ }catch(error){if(previewToken===previewRequest){$('geo-error').textContent=error.publicMessage||error.messageKey?error.message:t('common:requestRetry');$('geo-preview-retry').hidden=false;}}
 }
 const normalize=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function renderColumns(){
@@ -125,7 +128,7 @@ async function directory(node,refresh=false,isCurrent=()=>true){
  async function read(type){
   const query=new URLSearchParams({parent:node.id,type});
   const response=refresh?await accountFetch('/api/geography/refresh?'+query,{method:'POST',headers:{'content-type':'application/json'},body:'{}'}):await fetch('/api/geography?'+query);
-  if(!response.ok)throw Error(refresh?t("geography-ui:refresh_failed_the_previous_location_lists_are_still_av_9c7920da"):t("geography-ui:locations_could_not_load_select_this_place_again_to_ret_54e85ab7"));
+  if(!response.ok){let body;try{body=await response.json();}catch{}throw apiFailure(response,body,refresh?t('geography-ui:refresh_failed_the_previous_location_lists_are_still_av_9c7920da'):t('geography-ui:locations_could_not_load_select_this_place_again_to_ret_54e85ab7'));}
   return response.json();
  }
  const regions=await read('regions');
@@ -135,6 +138,7 @@ async function directory(node,refresh=false,isCurrent=()=>true){
  return [regions,await read('hotspots')];
 }
 async function load(node,depth,{refresh=false,navigate=true}={}){
+ $('geo-retry').hidden=true;directoryRetry=null;
  const token=++request;selected=node;$('geo-loading').textContent=t("geography-ui:loading_locations_bdf89d95");$('geo-sample').checked=false;updatePreview();
  const prior=columns;
  if(!refresh){columns=columns.slice(0,depth+1);compactDepth=Math.max(0,columns.length-1);if(depth>=0){columns[depth].selectedId=node.id;columns[depth].failed=false;}renderColumns();breadcrumbs();}
@@ -148,13 +152,15 @@ async function load(node,depth,{refresh=false,navigate=true}={}){
   columns=columns.slice(0,depth+1);if(children.length)columns.push({parent:node,children,selectedId:null,query:''});
   compactDepth=Math.max(0,columns.length-1);
   renderColumns();const trail=breadcrumbs();
-  $('geo-source').textContent=values.map(v=>v.notice).filter((v,i,a)=>a.indexOf(v)===i).join(' ');
+  $('geo-source').textContent=values.map(v=>v.warning?apiFailure({headers:null},{...v.warning,error:v.notice},v.notice).message:v.notice).filter((v,i,a)=>a.indexOf(v)===i).join(' ');
   const dates=values.map(v=>v.fetchedAt).filter(Boolean).sort();
   $('geo-updated').textContent=dates.length?t("geography-ui:metadata_last_updated_49423935")+new Date(dates[0]).toLocaleString(locale)+t("geography-ui:cached_until_an_administrator_refreshes_it_fa35befb"):t("geography-ui:bundled_navigation_or_pilot_metadata_a82e8086");
   if(navigate){const state=new URLSearchParams({geo:node.id,from:$('geo-start').value,to:$('geo-end').value,trail:trail.map(n=>n.id).join(',')});history.pushState(null,'','/explore?'+state);}
   $('geo-loading').textContent=children.length||node.kind==='world'?'':t("geography-ui:no_further_subregions_or_sites_are_listed_for_this_plac_6b756f3b");updatePreview();
- }catch(error){if(token===request){if(refresh){columns=prior;renderColumns();}else if(depth>=0&&columns[depth])columns[depth].failed=true; $('geo-loading').textContent=error.message;}}
+ }catch(error){if(token===request){if(refresh){columns=prior;renderColumns();}else if(depth>=0&&columns[depth])columns[depth].failed=true; $('geo-loading').textContent=error.publicMessage?error.message:t('common:requestRetry');directoryRetry=()=>load(node,depth,{refresh,navigate});$('geo-retry').hidden=false;}}
 }
+$('geo-retry').addEventListener('click',()=>directoryRetry?.());
+$('geo-preview-retry').addEventListener('click',updatePreview);
 function choose(node,depth,options={}){if(node.supported!==true){$('geo-error').textContent=t('geography-ui:unsupportedLocation');return;}return load(node,depth,options);}
 function openWorld(options={}){return load(nodes.find(n=>n.id==='world'),-1,options);}
 for(const id of ['geo-start','geo-end','geo-family','geo-single','geo-sample','geo-show-all-families'])$(id).addEventListener('change',updatePreview);

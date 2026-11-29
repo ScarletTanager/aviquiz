@@ -18,7 +18,7 @@ assert.equal(accountRequestHeaders('/api/reviews',origin,{}, {id_token:'test-tok
 assert.equal(accountRequestHeaders('/api/reviews',origin,{}, {id_token:'test-token',expired:true}).get('authorization'),null);
 let forwarded;
 const env={PUBLIC_ORIGIN:origin,AUTH_ENABLED:'true',DB:{prepare(){return {async first(){return {ready:1};}};}}};
-const server=createHttpServer(env,{app:{async fetch(request){forwarded=request;const response=new Response('ok',{headers:{'content-type':'text/plain'}});response.headers.append('set-cookie','a=1; Secure; HttpOnly');response.headers.append('set-cookie','b=2; Secure; HttpOnly');return response;}}});
+const server=createHttpServer(env,{app:{async fetch(request){forwarded=request;if(new URL(request.url).pathname==='/api/failure'){const e=Error('redaction-test-value');e.databaseError=true;e.code='42P01';throw e;}const response=new Response('ok',{headers:{'content-type':'text/plain'}});response.headers.append('set-cookie','a=1; Secure; HttpOnly');response.headers.append('set-cookie','b=2; Secure; HttpOnly');return response;}}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const port=server.address().port;
 function request(path,{method='GET',headers={},body}={}){
@@ -38,6 +38,8 @@ try{
  assert.equal(forwarded.headers.get('oai-authenticated-user-id'),null);assert.equal(new URL(forwarded.url).origin,origin);
  assert.equal((await request('/api/example',{method:'POST',headers:{'content-length':'200001'},body:'x'.repeat(200001)})).status,413);
  assert.equal((await request('//outside.example/')).status,400);
+ const logged=[],oldError=console.error;console.error=line=>logged.push(JSON.parse(line));
+ try{const failed=await request('/api/failure',{headers:{'x-request-id':'forged'}}),body=JSON.parse(failed.body);assert.equal(failed.status,503);assert.equal(body.code,'AQ-DB-001');assert.equal(body.requestId,failed.headers['x-request-id']);assert.equal(logged[0].requestId,body.requestId);assert.ok(!JSON.stringify(logged).includes('redaction-test-value'));}finally{console.error=oldError;}
 }finally{await new Promise(resolve=>server.close(resolve));}
 console.log('Passed standalone HTTP health, canonical origin/host handling, private auth-config filtering, HEAD, body limits, forged hosting-header stripping, and same-origin credential forwarding. No AWS requests.');
 

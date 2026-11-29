@@ -6,7 +6,7 @@ migrations, approval gates, verification and rollback. Older deployment examples
 below remain operational context; prefer the consolidated procedure and the
 current Sites skill when their workflow details differ.
 
-Updated November 19, 2026. Production runs at https://aviquiz.org on DigitalOcean with PostgreSQL; ChatGPT staging remains on Sites/D1 behind its existing access control. Commands below run from the repository root unless stated otherwise.
+Updated November 29, 2026. Production runs at https://aviquiz.org on DigitalOcean with PostgreSQL; ChatGPT staging remains on Sites/D1 behind its existing access control. Commands below run from the repository root unless stated otherwise.
 
 ## Identify the system before changing it
 
@@ -18,7 +18,7 @@ Updated November 19, 2026. Production runs at https://aviquiz.org on DigitalOcea
 | Project ID | Read `.openai/hosting.json`; currently `appgprj_6ade5e114ee881919dad878f0f62fb49`. Reuse it; do not create a replacement Site. |
 | Backend source | `worker/index.mjs` |
 | Generated deployment entrypoint | `dist/server/index.js` |
-| Shared database | D1 binding `DB`, table `photo_reviews` |
+| Shared database | Production PostgreSQL; staging D1 binding `DB`. Includes reviews, accounts, permissions, statistics and public directory cache. |
 | Runtime configuration | `REVIEW_OWNER_EMAIL`; secret `REVIEW_AGENT_KEY` |
 
 Use `git status --short` and `git log -1 --oneline` to identify local changes and the source revision. Use Sites `get_site` and saved-version/deployment tools for current live revision, audience, and status; local HEAD is not proof of deployment. Never change audience as a workaround for a failed operation.
@@ -167,7 +167,9 @@ Browser-local histories and personal review marks have no implemented backup/imp
 
 ## Diagnose runtime problems
 
-Record the URL/route, time with timezone, source/deployment version, user access category, browser, media asset ID if relevant, HTTP status, and reproduction steps. Redact credentials and private draft content. Browser Network/Console tools can be used manually; no screen recording is required. The app has no dedicated log viewer or health endpoint. Use deployment status for release failures and any supported provider runtime diagnostics available to the operator; do not assume deployment logs explain a request-time fault.
+For geography/seasonal incidents, start with [Code-based incident diagnosis](#code-based-incident-diagnosis) and the [error-code catalog](docs/error-codes.md). Older symptom notes below describe earlier behavior; they do not replace code-specific diagnosis.
+
+Record the URL/route, time with timezone, source/deployment version, user access category, browser, media asset ID if relevant, HTTP status, and reproduction steps. Redact credentials and private draft content. Browser Network/Console tools can be used manually; no screen recording is required. The app has no dedicated log viewer; standalone production provides `/healthz`. Use deployment status for release failures and any supported provider runtime diagnostics available to the operator; do not assume deployment logs explain a request-time fault.
 
 | Symptom | Checks and response |
 | --- | --- |
@@ -850,3 +852,180 @@ No deployment in this change activates server sessions automatically.
   Permissions and disabled-account checks continue to run server-side per request.
   A Cognito-only change is detected on renewal, normally within an hour; an AviQuiz
   account disable is enforced on the next protected application request.
+
+## Code-based incident diagnosis
+
+This procedure applies to releases containing the TD-001 diagnostics work, currently
+on `dev`; it does not imply that production alpha.7 already emits these records.
+Use [the error-code catalog](docs/error-codes.md) for the complete stable code list.
+The code, readable message, operation and cause evidence are equally important:
+a 503 alone does not establish load, rate limiting or resource exhaustion.
+
+### 1. Collect a minimal incident report
+
+Record time and timezone, environment/origin, page and selected geography, season,
+HTTP status, displayed `AQ-*` code and request reference, browser and reproduction
+steps. Ask for the reference, not screenshots containing account data or a full
+HAR/network export. Never collect passwords, cookies, tokens, callback query
+strings, full URLs containing private state, answers or invitation details.
+
+On the launcher, **Retry loading locations** repeats the same selected geography;
+**Retry loading species** preserves the selected place and configuration. A failed
+admin refresh preserves prior lists. A degraded success shows a warning reference
+while keeping usable cached/bundled locations; do not interpret that as a successful
+provider refresh. Empty authoritative results and failed dependencies are distinct.
+
+### 2. Confirm what is running
+
+On DigitalOcean, use an authorized shell and inspect only nonsecret metadata:
+
+```sh
+readlink -f /srv/aviquiz/current
+jq '{release,version,gitCommit,servingRevision,servingStorage}' /srv/aviquiz/current/release.json
+systemctl is-active aviquiz.service caddy.service
+curl --fail --silent --show-error https://aviquiz.org/healthz
+curl --fail --silent --show-error https://aviquiz.org/api/geography/catalog
+```
+
+The health endpoint checks basic DB access; it does not prove every serving object
+or grant is correct. Compare the catalog to the **complete** preparation/deployment
+receipt, including retained packages. For staging, use the supported Sites tools to
+inspect the active deployment/version and access policy, then its runtime logs.
+Do not bypass staging access controls or assume local HEAD is the deployed source.
+
+### 3. Find the request and its cause
+
+As an operator permitted to read the journal, choose a narrow incident time window:
+
+```sh
+journalctl -u aviquiz.service --since '2026-11-29 10:00:00 America/New_York' \
+  --until '2026-11-29 10:10:00 America/New_York' -o cat --no-pager |
+  jq -R 'fromjson? | select(.requestId == "REPLACE_WITH_REQUEST_REFERENCE")'
+```
+
+To search a category across requests, replace the selector with
+`select(.code == "AQ-DATA-002")`. The window above is an example, not a default
+incident date. Root/approved journal access may be required; do not broaden the
+deploy account's sudo rights as a debugging shortcut.
+
+Follow `request_started`, retry warnings, `application_failure` or degraded warnings,
+and `request_completed` sharing the reference. Inspect operation, duration, release,
+serving/package revision, object hash, validation check and safe native/provider
+codes. Allowed source module/line locations help find the failing operation without
+exposing a raw stack or driver message. No query string, provider body or account
+record is logged. `database.pool.idle` events have an independent correlation ID
+because no HTTP request owns that background event.
+
+For staging, filter the supported runtime-log output by the same request ID/code.
+Hosting-generated 5xx responses may have no AviQuiz reference. A start without a
+completion requires platform logs/outcome records, deployment/restart timing and
+resource evidence. Compare CPU, memory, duration and provider failures before
+concluding out-of-memory, a timeout or a request-lifetime hang. JavaScript cannot
+reliably log after an abrupt process/runtime termination. Do not declare “no errors”
+merely because an application catch block emitted nothing.
+
+### 4. Probe one referenced object safely
+
+For `AQ-DATA-*` or `AQ-STORE-*`, use the new read-only probe from the **running
+release**, under its protected runtime environment. It accepts only a hash present
+in that release's manifest, checks exact byte size/SHA-256 and bounded metadata
+inflation/schema, and prints only diagnostic metadata. It never downloads photos,
+changes objects, repairs data, prints credentials or calls AWS management APIs.
+
+As an authorized root operator, first confirm the app's actual service identity and
+environment file paths without dumping environment values:
+
+```sh
+systemctl show aviquiz.service -p User -p Group -p SupplementaryGroups \
+  -p WorkingDirectory -p EnvironmentFiles
+```
+
+Then use those values. For the documented DigitalOcean installation:
+
+```sh
+AVIQUIZ_OBJECT_HASH=REPLACE_WITH_64_CHARACTER_HASH
+systemd-run --wait --collect --pipe --unit=aviquiz-object-check \
+  --property=User=aviquiz --property=Group=aviquiz \
+  --property=SupplementaryGroups=aviquiz-auth \
+  --property=WorkingDirectory=/srv/aviquiz/current \
+  --property=EnvironmentFile=/etc/aviquiz/aviquiz.env \
+  --property=RuntimeMaxSec=120 \
+  /opt/node24/bin/node server/diagnose-serving.mjs --hash "$AVIQUIZ_OBJECT_HASH"
+```
+
+Do not run two probes with the same transient unit name concurrently. A probe's
+successful verification is read-only evidence for that object, not proof of an
+entire deployment. On staging, inspect the exact hash through supported object/log
+operations or verify the frozen local artifact; this CLI is for standalone hosts,
+not a new public debugging endpoint. `scripts/verify-seasonal.mjs REGISTRY OBJECTS`
+verifies a complete local mirror before publication.
+
+### 5. Correct the specific condition
+
+- **Missing/configured data (`AQ-DATA-001/002`):** check storage mode/binding and
+  target bucket, then compare the missing hash with the approved manifest/upload
+  receipt. Preload the exact reviewed bytes through the geography workflow, or
+  roll back the code/manifest pair. Never create an empty bucket as a substitute
+  or copy arbitrary files into the release to suppress the error.
+- **Integrity/schema failure (`AQ-DATA-003`):** compare `operation`, `validation`,
+  hash and package revision. Verify original sealed inputs, immutable object bytes
+  and format-reader compatibility. Corrupt hashes are not automatically retried.
+  Correct via a reviewed release/preload; do not weaken validation or overwrite a
+  hash with different content. Escalate range/reference failures with the frozen
+  manifest and source locations; they can indicate a producer/reader defect.
+- **Access/private routing (`AQ-STORE-001`):** distinguish provider 401/403/native
+  permissions from `storage.private_dns`. Confirm the VPC-local resolver and
+  RFC1918 resolution for the configured Spaces origin, TLS verification and the
+  service's protected configuration/permissions. Do not print the key file, expose
+  the bucket, use public DNS as fallback, or disable certificate checks.
+- **Known transient reads (`AQ-STORE-002`, `AQ-LOC-002`):** inspect the recorded
+  status/network/timeout cause and retry warnings. Generic eligible reads make at
+  most two attempts with short jitter. Spaces SDK requests already retry internally
+  and are not wrapped in another retry loop. Wait and try once manually after
+  recovery; repeated failures need provider/network/resource investigation.
+- **Rate limit (`AQ-LOC-001`):** honor `retryAfterSeconds`/cooldown. The provider
+  enforces 60 upstream attempts/hour per instance; retries count toward that budget.
+  Cached reads remain available. Do not loop refreshes or restart to clear limits.
+- **Rejected/malformed location data (`AQ-LOC-003`):** check safe upstream status
+  and `directory.response_validation`/size-limit operations. Preserve prior cache.
+  Investigate provider contract changes without logging payloads or following a
+  redirect with the API key. A repeated invalid result requires a code/provider fix.
+- **Cache read/write failures (`AQ-CACHE-001/002`):** inspect native DB evidence,
+  migrations and runtime SELECT/INSERT/UPDATE grants. Fix connectivity, missing
+  schema or permission issues first. For a malformed cache row, back up before an
+  explicitly authorized single-key repair/retirement. Then refresh that directory
+  once. A lost database acknowledgement can leave commit status uncertain; inspect
+  the key’s fetched timestamp rather than assuming rollback. Never clear all
+  metadata merely to see whether that helps.
+- **Cache capacity (`AQ-CACHE-003`):** inspect aggregate count and stored size,
+  not body contents: `SELECT COUNT(*), COALESCE(SUM(LENGTH(body_json)),0) FROM
+  location_metadata_cache`. Current limits are 1,000 lists, 32 million stored
+  characters and 3 MiB per serialized list. Review workload/retention and back up
+  before authorized pruning or a reviewed capacity increase. Do not retry the write
+  automatically or discard the last-good entry.
+- **Database (`AQ-DB-001`):** `42P01` usually requires matching migration/schema;
+  `42501` requires the approved runtime grant; `28P01` points to authentication;
+  `53300` requires connection/pool investigation; `SQLITE_FULL` requires disk-space
+  checks. Use the existing protected migration/runtime environments. Never pass a
+  connection URL/password in shell arguments or restore a DB over new activity
+  without explicit recovery planning.
+- **Unknown (`AQ-STORE-003`, `AQ-LOC-004`, `AQ-APP-001`):** preserve sanitized
+  evidence, source locations and version, reproduce a minimal case, and escalate.
+  Do not turn an unknown cause into “overload,” “bad password” or a silent empty list.
+- **Instrumentation gap (`AQ-APP-002`):** an older handler returned 5xx after
+  suppressing its cause. The code deliberately identifies missing evidence; it
+  does not recover what was discarded. Check adjacent legacy/platform records and
+  improve that handler's cause preservation. Avoid unsupported diagnosis.
+
+### 6. Verify recovery and record the incident
+
+Repeat the original geography/season request, confirm code/status and usable data,
+check a previously loaded directory and another retained geography, and verify
+that last-good lists and selections survived. Confirm the expected package revision
+and no new related failures in a fresh log window. Record cause as confirmed only
+when the evidence supports it, the approved correction, timestamps and verification.
+If rolling back, restore the approved code/manifest pair and keep immutable objects;
+a data-read incident is not authorization to restore user/account databases.
+
+Do not run automated invitation, account creation, credential renewal or destructive
+“repair” actions as smoke tests. AWS account operations retain per-action approval.

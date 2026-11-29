@@ -1,3 +1,4 @@
+import {AppFault,reportFailure,requestContext} from '../../shared/diagnostics.mjs';
 import pg from 'pg';
 import {postgresQuery} from './placeholders.mjs';
 export function postgresPoolOptions(config) {
@@ -19,7 +20,7 @@ export function postgresPoolOptions(config) {
 export function createPostgresDatabase(config) {
   const pool=new pg.Pool(postgresPoolOptions(config)),owner={};
   // Never emit an error object: driver errors can contain query or connection data.
-  pool.on('error',()=>console.error('Idle PostgreSQL connection failed.'));
+  pool.on('error',cause=>reportFailure(new AppFault('AQ-DB-001',{cause}),requestContext(),{operation:'database.pool.idle'}));
   class Statement {
     constructor(sql,values=[]){this.sql=sql;this.values=values;this.owner=owner;}
     bind(...values){return new Statement(this.sql,values);}

@@ -1,0 +1,61 @@
+# Runtime error codes
+
+AviQuiz codes identify stable operator-facing failure categories. Each JSON failure
+log includes both a code and a readable English message. Codes are not HTTP status
+codes, and are never reused with a different meaning. Public messages are localized
+and contain only a safe code/request reference, not technical provider details.
+
+The source of truth is `shared/diagnostics.mjs`. Additions require a runbook entry
+and failure/recovery tests. Follow the procedures in
+[RUNBOOK.md: Code-based incident diagnosis](../RUNBOOK.md#code-based-incident-diagnosis).
+
+| Code | Meaning | First action and recovery |
+| --- | --- | --- |
+| `AQ-DATA-001` | Serving storage is not configured. | Check the running release's storage mode and binding/protected configuration. Restore the matching environment; never create an empty replacement bucket. |
+| `AQ-DATA-002` | A manifest-referenced object is missing. | Probe the logged object hash against the deployed manifest. Complete its verified preload or roll back the code/manifest pair. |
+| `AQ-DATA-003` | Schema, checksum, size, decompression, range or reference validation failed. | Use the operation, validation field and object hash to distinguish the check. Verify the exact approved object/package. Do not weaken integrity limits or overwrite a hash with different bytes. |
+| `AQ-STORE-001` | Object access or storage configuration was rejected. | Check native/provider cause codes and `storage.private_dns`. Restore private resolver routing, approved permissions or protected configuration through normal change controls. Never fall back to public routing or disable TLS. |
+| `AQ-STORE-002` | Explicit transient object-storage failure. | Check the recorded timeout/network/status evidence and provider health; inspect retry warnings. SDK requests already retry up to three attempts; generic reads get at most two total. Wait/retry once manually; escalate persistent failures. |
+| `AQ-STORE-003` | Unclassified object read failure. | Preserve the reference and source locations; reproduce with the read-only object probe. Treat cause as unknown until evidence identifies it. No automatic retry. |
+| `AQ-LOC-001` | Upstream 429, local cooldown or hourly request budget. | Honor the logged retry interval/provider cooldown. Use cached metadata; do not loop admin refreshes or restart to reset throttles. |
+| `AQ-LOC-002` | Explicit transient location-provider failure. | Inspect upstream HTTP/network/timeout evidence; allow the single read retry. Use last-good metadata when available. Reattempt a failed refresh after provider recovery. |
+| `AQ-LOC-003` | Rejected, redirected, malformed or oversized provider response. | Verify provider behavior and response/schema limits without logging its payload. Keep old data. Do not follow redirects with the API token or bypass validation. |
+| `AQ-LOC-004` | Unclassified location-provider request failure. | Check safe causes and operation; reproduce with the affected geography. Do not infer rate limiting, credentials failure or load from a generic error. |
+| `AQ-CACHE-001` | Persistent metadata cache read failed. | Check DB connectivity, schema and runtime SELECT privileges; inspect native codes. Preserve the cache; malformed rows require a backed-up, targeted repair. |
+| `AQ-CACHE-002` | Persistent cache update failed. | Fix the recorded DB problem, then refresh that directory once. Do not clear last-good data or retry the write automatically; a lost DB acknowledgement can leave commit status uncertain. |
+| `AQ-CACHE-003` | Cache size/list capacity reached. | Inspect public metadata cache counts and aggregate size; review capacity before increasing it. Targeted retirement of unused records requires backup and approval. Existing data is retained. |
+| `AQ-DB-001` | Application database operation failed. | Inspect safe native codes: e.g. `42P01` missing migration/table, `42501` missing grant, `28P01` authentication, `53300` connection exhaustion, `SQLITE_FULL` disk capacity. Correct the specific condition through the database runbook; never copy credentials into diagnostics. |
+| `AQ-APP-001` | Unexpected application failure. | Correlate deployment, operation and allowlisted source locations. Reproduce the smallest failing request, compare the approved release, and escalate with sanitized evidence. |
+| `AQ-APP-002` | An older handler returned a server error without structured cause information. | This is an instrumentation gap, not a diagnosed underlying cause. Check adjacent legacy/platform logs; improve that handler's cause preservation rather than guessing or hiding it. |
+
+`retryable` describes the category, not permission for an unlimited client retry
+loop. Missing/corrupt data and unknown causes are nonretryable automatically even
+when the public status is 503. A known rate-limit code is nonretryable immediately;
+its cooldown controls a later operator attempt. Writes, invitations, imports, cache
+publication and audit writes are never automatically retried by this policy.
+
+Legacy endpoints that already use `code` or `requestId` as business/audit references
+retain them; the added fields are `diagnosticCode` and/or `diagnosticRequestId`. The
+`X-Request-ID` header always identifies the HTTP request. Invitation/audit references
+are not overwritten by diagnostic correlation.
+
+## Reading a record
+
+A typical record has `event: application_failure`, `code`, `message`, `requestId`,
+`operation`, `elapsedMs`, `retryable`, and allowlisted context such as `geography`,
+`parent`, `directoryType`, `servingRevision`, `packageRevision`, `objectHash` and
+`validation`. Retry warnings include `attempt`; final failures include outer `attempts`. SDK causes
+record `retryHandled` and `providerAttempts` when supplied by the SDK. Degraded-success warnings include
+`degraded: true`; a successful fallback response exposes a safe warning reference.
+
+`causes` retain known native/provider status codes, error types and up to four
+allowlisted application module/line locations per cause. Raw exception messages,
+stacks, URLs, query strings, provider bodies, DB connection strings, SQL and user
+records are deliberately excluded. `release` labels packaged requests; correlate
+with the running `release.json` commit rather than a developer's local HEAD.
+
+Geography request lifecycle logs pair `request_started` and `request_completed`
+with the same request ID, duration and final status. A missing completion is a
+signal to consult the hosting platform; it does not by itself prove cancellation,
+CPU exhaustion, a hang or out-of-memory termination. Abrupt platform termination
+may prevent JavaScript from emitting any final error log.

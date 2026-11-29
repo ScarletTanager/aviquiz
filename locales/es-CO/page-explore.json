@@ -65,5 +65,7 @@
   "older_statistics_already_present_in_this_browser_are_pr_3f85f032": "Las estadísticas anteriores que ya están en este navegador se conservan hasta que las importe explícitamente a su cuenta. Contienen respuestas de una ventana móvil y los últimos resultados, no un registro completo de cuestionarios con fecha. Los cuestionarios nuevos no amplían esa copia anterior. Expórtela antes de borrar los datos del navegador si desea una copia de seguridad adicional.",
   "you_can_change_browser_statistics_permission_on_the_sta_a1166799": "Puede cambiar el permiso de estadísticas del navegador en la página de estadísticas. Al rechazarlo se elimina la caché de cuestionarios recientes; el historial existente sin importar se conserva para evitar pérdidas accidentales.",
   "practice": "Práctica",
-  "compactLocationHelp": "Seleccione un lugar y continúe al siguiente nivel. Use Volver al nivel anterior o la ruta de ubicación para cambiar su selección. Los lugares en gris aún no están disponibles."
+  "compactLocationHelp": "Seleccione un lugar y continúe al siguiente nivel. Use Volver al nivel anterior o la ruta de ubicación para cambiar su selección. Los lugares en gris aún no están disponibles.",
+  "retryLocations": "Reintentar la carga de lugares",
+  "retrySpecies": "Reintentar la carga de especies"
 }

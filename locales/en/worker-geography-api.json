@@ -14,5 +14,6 @@
   "use_the_location_controls_on_this_site_d259f342": "Use the location controls on this site.",
   "select_a_location_from_the_directory_first_1fa01f5a": "Select a location from the directory first.",
   "invalid_location_lookup_68b674f5": "Invalid location lookup.",
-  "method_not_allowed_5765cf56": "Method not allowed."
+  "method_not_allowed_5765cf56": "Method not allowed.",
+  "directoryLoadFailed": "Locations could not load. Select this place again to retry; your current selection has been kept."
 }

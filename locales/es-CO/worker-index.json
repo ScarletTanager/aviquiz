@@ -19,5 +19,6 @@
   "photo_editing_permission_is_required_ece0a496": "Se requiere permiso para editar fotos.",
   "sign_in_with_an_authorized_aviquiz_account_to_access_ph_d005ebcd": "Inicie sesión con una cuenta de AviQuiz autorizada para acceder a las revisiones de fotos.",
   "sign_in_again_to_verify_your_account_18e5667f": "Inicie sesión de nuevo para verificar su cuenta.",
-  "shared_review_storage_is_unavailable_please_try_again_l_bcb232b1": "El almacenamiento compartido de revisiones no está disponible. Inténtelo más tarde."
+  "shared_review_storage_is_unavailable_please_try_again_l_bcb232b1": "El almacenamiento compartido de revisiones no está disponible. Inténtelo más tarde.",
+  "requestFailed": "No se pudo completar la solicitud. Intenta de nuevo."
 }

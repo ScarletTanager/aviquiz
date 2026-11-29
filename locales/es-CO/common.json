@@ -45,5 +45,7 @@
   "releaseNotes": "Notas de versión",
   "home": "Inicio",
   "appName": "AviQuiz",
-  "navigationMenu": "Menú"
+  "navigationMenu": "Menú",
+  "requestFailureReference": "{{message}} Referencia: {{code}} / {{reference}}.",
+  "requestRetry": "Intenta de nuevo. Si el problema continúa, comparte la referencia con un administrador."
 }

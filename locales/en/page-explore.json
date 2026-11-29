@@ -65,5 +65,7 @@
   "older_statistics_already_present_in_this_browser_are_pr_3f85f032": "Older statistics already present in this browser are preserved until you explicitly import them into your account. They contain rolling answers and latest results, not a complete dated quiz log. New quizzes do not grow that old snapshot. Export it before clearing browser data if you want an additional backup.",
   "you_can_change_browser_statistics_permission_on_the_sta_a1166799": "You can change browser statistics permission on the Statistics page. Declining removes the recent-quiz cache; existing unimported history is preserved to avoid accidental loss.",
   "practice": "Practice",
-  "compactLocationHelp": "Choose a location, then continue to the next level. Use Back one level or the location path to change your choice. Gray locations are not available yet."
+  "compactLocationHelp": "Choose a location, then continue to the next level. Use Back one level or the location path to change your choice. Gray locations are not available yet.",
+  "retryLocations": "Retry loading locations",
+  "retrySpecies": "Retry loading species"
 }

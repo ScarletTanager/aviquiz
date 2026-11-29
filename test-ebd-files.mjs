@@ -17,7 +17,7 @@ try{
  for(const range of [{offset:-1,length:1},{offset:9,length:2},{offset:0,length:0},{offset:0.5,length:1},{offset:0,length:33*1024*1024}])await assert.rejects(()=>bucket.get(key,{range}),/range/);
  await fs.symlink(path.join(folder,key),path.join(folder,'c'.repeat(64)));
  await assert.rejects(()=>bucket.get('c'.repeat(64)));
- await assert.rejects(()=>bucket.put(key,new Uint8Array()),/read-only/);
+ await assert.rejects(()=>bucket.put(key,new Uint8Array()),error=>error.appCode==='AQ-STORE-001');
  assert.equal(await fileEbdBucket(path.join(folder,'missing'),{optional:true}),undefined);
  await assert.rejects(()=>fileEbdBucket(path.join(folder,'missing')),/unavailable/);
  const serving=process.env.NC_EXPORT_DIR||path.resolve('../../outputs/ebd_serving/nc-20261121');

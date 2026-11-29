@@ -14,5 +14,6 @@
   "use_the_location_controls_on_this_site_d259f342": "Use los controles de lugares en este sitio.",
   "select_a_location_from_the_directory_first_1fa01f5a": "Primero seleccione un lugar del directorio.",
   "invalid_location_lookup_68b674f5": "La consulta de lugares no es válida.",
-  "method_not_allowed_5765cf56": "Método no permitido."
+  "method_not_allowed_5765cf56": "Método no permitido.",
+  "directoryLoadFailed": "No se pudieron cargar los lugares. Selecciona este lugar de nuevo para reintentar; se conservó tu selección actual."
 }

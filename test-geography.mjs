@@ -89,14 +89,14 @@ if(import.meta.main){
   if(url==='/api/account')return {ok:true,json:async()=>({kind:'guest'})};
   const u=new URL(url,'https://quiz.example'),id=u.searchParams.get('parent'),type=u.searchParams.get('type'),parent=browserNodes.find(n=>n.id===id);apiRequest.push(id+':'+type);
   if(id===holdParent)await new Promise(resolve=>releaseHeld.push(resolve));
-  if(id===failParent){failParent=null;return {ok:false,status:503};}
+  if(id===failParent){failParent=null;return {ok:false,status:503,json:async()=>({error:'Locations temporarily unavailable.',code:'AQ-STORE-002',requestId:'11111111-1111-4111-8111-111111111111'})};}
   const ancestors=[];let n=parent;while(n){ancestors.unshift(n);n=browserNodes.find(x=>x.id===n.parent);}
   return {ok:true,json:async()=>({parent:describe(parent),ancestors:ancestors.map(describe),children:browserNodes.filter(n=>n.parent===id&&(type==='hotspots'?['hotspot','site'].includes(n.kind):!['hotspot','site'].includes(n.kind))).map(describe),notice:'Pilot directory',fetchedAt:null})};
  };
  const document={getElementById:id=>elements[id],createElement:()=>new Element(),createDocumentFragment:()=>new Element(),createTextNode:text=>({textContent:text})};
  const history={pushState(a,b,url){location.search=new URL(url,'https://quiz.example').search;}};
  const windowEvents={};
- const context=vm.createContext({t:(await import("./dist/i18n.mjs")).t,locale:"en",document,location,history,fetch:fetcher,accountFetch:fetcher,URLSearchParams,Intl,Date,console,window:{addEventListener(name,fn){windowEvents[name]=fn;}},familyName:(await import('./dist/quiz.mjs')).familyName,familyLabel:(await import('./dist/quiz.mjs')).familyLabel,geographyPool,monthRange,seasonRange,calendarWindow});
+ const context=vm.createContext({apiFailure:(await import('./dist/api-errors.mjs')).apiFailure,t:(await import("./dist/i18n.mjs")).t,locale:"en",document,location,history,fetch:fetcher,accountFetch:fetcher,URLSearchParams,Intl,Date,console,window:{addEventListener(name,fn){windowEvents[name]=fn;}},familyName:(await import('./dist/quiz.mjs')).familyName,familyLabel:(await import('./dist/quiz.mjs')).familyLabel,geographyPool,monthRange,seasonRange,calendarWindow});
  const source=(await fs.readFile('dist/geography-ui.mjs','utf8')).replace(/^import .*;\n/gm,'');
  await vm.runInContext('(async()=>{'+source+'})()',context);
  const leaves=e=>e.children.flatMap(n=>n instanceof Element?[n,...leaves(n)]:[]);
@@ -165,7 +165,7 @@ if(import.meta.main){
  const callsBefore=apiRequest.length;await choose('Ecuador');assert.equal(apiRequest.length,callsBefore);assert.equal(lists().length,2);
  // A failed choice remains retryable by clicking the same visible selection.
  failParent='CO';const failedCountry=lists()[1];failedCountry.value='CO';await failedCountry.listeners.click();assert.equal(lists().length,2);assert.ok(elements['geo-loading'].textContent);
- await lists()[1].listeners.click();assert.equal(lists().length,3);
+ assert.equal(elements['geo-retry'].hidden,false);assert.ok(elements['geo-loading'].textContent.includes('AQ-STORE-002'));assert.equal(lists()[1].value,'CO');await elements['geo-retry'].listeners.click();assert.equal(lists().length,3);assert.equal(elements['geo-retry'].hidden,true);
  await choose('North America');await choose('South America');
  const keyboardCountry=lists()[1];keyboardCountry.value='CO';await keyboardCountry.listeners.keyup({key:'Enter'});assert.equal(lists().length,3);
  const afterKeyboard=coLoads();await lists()[1].listeners.keyup({key:' '});assert.equal(coLoads(),afterKeyboard);

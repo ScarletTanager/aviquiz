@@ -34,3 +34,22 @@
 - User confirmation is required before each AWS account action, even reads and
   credential renewal. Documentation searches/retrieval are exempt. The AWS profile
   is aviquiz; specify the service's intended Region explicitly.
+
+## Error handling and operator diagnostics
+
+- Use stable `AQ-*` codes from `shared/diagnostics.mjs` for new runtime failures.
+  Add new codes to `docs/error-codes.md` with concrete runbook recovery steps; do
+  not recycle codes or derive them from translated messages.
+- Preserve original failures as causes. Log once at the responsible request
+  boundary, with readable messages, request correlation and safe operation/data
+  revision context. Do not hide failed dependencies behind empty successful data.
+- Log degraded fallbacks as warnings; retain last-good data. Unexpected causes
+  remain explicitly unclassified rather than being labeled overload or timeout.
+- Never serialize raw exceptions, provider bodies, connection URLs, SQL, query
+  parameters, authorization headers, cookies, credentials, user email or answers.
+  Use the diagnostic allowlist for cause codes and application source locations.
+- Retry only bounded, explicitly transient reads. Respect provider cooldowns and
+  existing SDK retries; do not retry authorization/integrity failures or writes.
+- Keep public error messages localized and give users a request reference and a
+  retry path preserving their selection. Test failure and recovery paths, and
+  update operator instructions alongside changes.
