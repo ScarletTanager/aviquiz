@@ -32,6 +32,7 @@ def validate_scope(scope,parent=None):
 def tick(config,phase,**metrics):
  if time.monotonic()>config['_deadline']:raise b.LimitReached('Job runtime limit reached')
  if shutil.disk_usage(config['directory']).free<config['reserve_free_bytes']:raise b.LimitReached('Free disk reserve reached')
+ if config.get('memory_bytes') and b.peak_rss()>config['memory_bytes']:raise b.LimitReached('Job memory limit reached')
  now=time.monotonic()
  if now-config.get('_progress_at',0)>2:
   config['_progress_at']=now;atomic(pathlib.Path(config['directory'])/'progress.json',dict(phase=phase,updated_at=p.stamp(),**metrics))
@@ -60,7 +61,7 @@ def source_plan(config):
 
 def extract(config):
  out=pathlib.Path(config['directory']);scope=config['scope'];manifest,root,selected=source_plan(config)
- entry=dict(region=scope,name=scope,rows={},files={});taxa={};parents={};names={};counts={}
+ entry=dict(region=scope,name=scope,rows={},files={});taxa={};parents={};names={};counts={};taxon_rows={}
  archive_hashes={};original_sources={}
  def remember(row):
   key=row['TAXON CONCEPT ID'];value=[row['CATEGORY'],row['SCIENTIFIC NAME'],row['COMMON NAME']]
@@ -69,6 +70,7 @@ def extract(config):
   if aggregate.in_scope(row,scope):
    if key in taxa and taxa[key]!=value:raise ValueError('Conflicting source taxonomy identity')
    taxa[key]=value
+   taxon_rows[key]=taxon_rows.get(key,0)+1
  def place_names(row):
   country,state,county=row['COUNTRY CODE'],row['STATE CODE'],row['COUNTY CODE']
   names.setdefault(country,dict(id=country,name=row.get('COUNTRY') or country,kind='country',parent='world'))
@@ -101,8 +103,20 @@ def extract(config):
     if before!=p.identity(source):raise ValueError('Source changed while reading')
   entry['rows'][kind]=retained;entry['files'][kind]=dict(path=output.name,bytes=output.stat().st_size,sha256=checksum(output,config))
   counts[kind]=dict(scanned=scanned,retained=retained)
+ return finish_extract(config,entry,taxa,parents,names,counts,taxon_rows,archive_hashes)
+
+def required_species(taxa):
+ return {v[1] for v in taxa.values() if v[0] in ('species','issf','form','intergrade') and not aggregate.taxon_exclusion(v[0],v[1])}
+
+def exclusions(taxa,taxon_rows):
+ return [dict(taxon_key=key,category=value[0],scientific_name=value[1],common_name=value[2],rows=taxon_rows.get(key,0),reason=reason)
+         for key,value in sorted(taxa.items()) if (reason:=aggregate.taxon_exclusion(value[0],value[1]))]
+
+def finish_extract(config,entry,taxa,parents,names,counts,taxon_rows,archive_hashes=None,manifest_path=None):
+ out=pathlib.Path(config['directory']);scope=config['scope'];manifest,root,selected=source_plan(config)
  if not entry['rows']['sampling']:raise ValueError('No sampling events found for requested scope')
- required={v[1] for v in taxa.values() if v[0] in ('species','issf','form','intergrade')}
+ excluded=exclusions(taxa,taxon_rows);atomic(out/'taxonomy-exclusions.json',dict(policy='source-taxonomy-v2',taxa=excluded))
+ required=required_species(taxa)
  species={v[1] for v in parents.values() if v[0]=='species'};provenance=[]
  if required-species and root:
   for other in manifest['partitions']:
@@ -123,12 +137,13 @@ def extract(config):
  own_species={k for k,v in taxa.items() if v[0]=='species'}
  own_names={taxa[k][1] for k in own_species}
  external={k:v for k,v in parents.items() if k not in own_species and v[1] in required-own_names}
- profile=dict(rows=entry['rows']['observations'],observation_source_sha256=entry['files']['observations']['sha256'],taxa=taxa,external_species_parents=external,parent_provenances=provenance)
+ profile=dict(rows=entry['rows']['observations'],observation_source_sha256=entry['files']['observations']['sha256'],taxa=taxa,external_species_parents=external,parent_provenances=provenance,taxon_exclusions=excluded,taxonomy_policy='source-taxonomy-v2')
+ aggregate.taxonomy(profile) # Ambiguous or missing named species remain fatal.
  foreign=[e for e in manifest['partitions'] if not (e['region']==scope or e['region'].startswith(scope+'-'))]
  # Foreign references remain immutable inputs, never duplicated geographic extracts.
  # safe_path requires a common source root. References are expressed relative to
  # the original manifest root in a separate provenance manifest, not path escapes.
- generated=dict(schema='aviquiz-ebd-partitions-v1',status='partitioned',release=manifest['release'],partitions=[entry],scope=scope,source_counts=counts,place_names=names)
+ generated=dict(schema='aviquiz-ebd-partitions-v1',status='partitioned',release=manifest['release'],partitions=[entry],scope=scope,source_counts=counts,place_names=names,taxon_exclusions=excluded)
  if root:
   generated['foreign_manifest']=str(pathlib.Path(config['manifest']).resolve())
   # Aggregator accepts explicitly verified immutable foreign references below.
@@ -136,8 +151,116 @@ def extract(config):
  else:
   source=pathlib.Path(config['sampling']);generated['external_sampling']=dict(path=str(source.resolve()),bytes=source.stat().st_size,sha256=archive_hashes['sampling'])
   if external:profile['parent_archive_provenance']=dict(path=str(pathlib.Path(config['observations']).resolve()),bytes=pathlib.Path(config['observations']).stat().st_size,sha256=archive_hashes['observations'])
- atomic(out/'taxonomy-profile.json',profile);atomic(out/'manifest.json',generated)
- return dict(manifest=str(out/'manifest.json'),profile=str(out/'taxonomy-profile.json'),counts=counts)
+ manifest_path=pathlib.Path(manifest_path) if manifest_path else out/'manifest.json'
+ atomic(out/'taxonomy-profile.json',profile);atomic(manifest_path,generated)
+ return dict(manifest=str(manifest_path),profile=str(out/'taxonomy-profile.json'),counts=counts,taxonomy_exclusions=str(out/'taxonomy-exclusions.json'))
+
+def recover_extract(config, check_only=False):
+    """Verify a legacy extract against its source without copying either TSV."""
+    out = pathlib.Path(config['directory'])
+    original = pathlib.Path(config['extract_directory']).resolve()
+    stage = load(original / 'stage.json')
+    for key in ('scope', 'parent', 'manifest'):
+        if stage.get(key) != config.get(key):
+            raise ValueError('Extract stage configuration does not match job: ' + key)
+    manifest_file = pathlib.Path(config['manifest'])
+    manifest_before = p.identity(manifest_file)
+    manifest, root, selected = source_plan(config)
+    if root is None:
+        raise ValueError('Recovery requires the original completed partition manifest')
+    entry = dict(region=config['scope'], name=config['scope'], rows={}, files={})
+    taxa, parents, names, counts, taxon_rows, validations = {}, {}, {}, {}, {}, {}
+    scope = config['scope']
+    for kind in ('sampling', 'observations'):
+        projected = p.PROJECTION[kind]
+        expected = hashlib.sha256(('\t'.join(projected) + '\n').encode())
+        scanned = retained = 0
+        for item in selected:
+            source = checked_source(root, item, kind, config)
+            before = p.identity(source)
+            source_rows = 0
+            with b.source(source) as (stream, _, _):
+                header, _ = b.fields(stream)
+                if not set(projected) <= set(header):
+                    raise ValueError('Missing source projection fields')
+                for row in b.records(stream, header, config['_deadline']):
+                    source_rows += 1
+                    scanned += 1
+                    if kind == 'observations' and row['CATEGORY'] == 'species':
+                        parents[row['TAXON CONCEPT ID']] = [row['CATEGORY'], row['SCIENTIFIC NAME'], row['COMMON NAME']]
+                    if aggregate.in_scope(row, scope):
+                        retained += 1
+                        expected.update(('\t'.join(row[k] for k in projected) + '\n').encode())
+                    if scanned % 10000 == 0:
+                        tick(config, 'validating_recovery_source', kind=kind, rows_scanned=scanned, rows_retained=retained)
+            if source_rows != item['rows'][kind] or before != p.identity(source):
+                raise ValueError('Recovery source row count or identity changed')
+        file = original / (kind + '.tsv.gz')
+        if file.resolve().parent != original:
+            raise ValueError('Recovered projection must remain inside its extract directory')
+        before = p.identity(file)
+        actual = hashlib.sha256(('\t'.join(projected) + '\n').encode())
+        rows = 0
+        with b.source(file) as (stream, _, _):
+            header, _ = b.fields(stream)
+            if header != projected:
+                raise ValueError('Recovered projection header does not match')
+            for row in b.records(stream, header, config['_deadline']):
+                rows += 1
+                if not aggregate.in_scope(row, scope):
+                    raise ValueError('Recovered projection contains out-of-scope rows')
+                day = datetime.date.fromisoformat(row['OBSERVATION DATE'])
+                if day.isoformat() != row['OBSERVATION DATE'] or day.year < 1800:
+                    raise ValueError('Invalid recovered observation date')
+                if not row['SAMPLING EVENT IDENTIFIER'] or not row['LOCALITY ID']:
+                    raise ValueError('Missing recovered event or locality')
+                actual.update(('\t'.join(row[k] for k in projected) + '\n').encode())
+                if kind == 'observations':
+                    key = row['TAXON CONCEPT ID']
+                    value = [row['CATEGORY'], row['SCIENTIFIC NAME'], row['COMMON NAME']]
+                    if not key or key in taxa and taxa[key] != value:
+                        raise ValueError('Conflicting or missing recovered taxonomy identity')
+                    taxa[key] = value
+                    taxon_rows[key] = taxon_rows.get(key, 0) + 1
+                else:
+                    country, state, county = row['COUNTRY CODE'], row['STATE CODE'], row['COUNTY CODE']
+                    names.setdefault(country, dict(id=country, name=country, kind='country', parent='world'))
+                    if state and not state.endswith('-'):
+                        names.setdefault(state, dict(id=state, name=state, kind='subnational1', parent=country))
+                    if county and not county.endswith('-') and not county.endswith('-000'):
+                        names.setdefault(county, dict(id=county, name=county, kind='subnational2', parent=state or country))
+                    if row['LOCALITY TYPE'] == 'H':
+                        ident = row['LOCALITY ID']
+                        names.setdefault(ident, dict(id=ident, name=ident, kind='hotspot', parent=county if county in names else state if state in names else country))
+                if rows % 10000 == 0:
+                    tick(config, 'validating_recovered_extract', kind=kind, rows_scanned=rows, expected_rows=retained)
+        if rows != retained or actual.digest() != expected.digest():
+            raise ValueError('Recovered projection is incomplete or differs from source: ' + kind)
+        sha256 = checksum(file, config)
+        if before != p.identity(file):
+            raise ValueError('Recovered projection changed during validation')
+        entry['rows'][kind] = rows
+        # Manifest is written at the job root, so existing immutable files remain
+        # inside its allowed path root without copying, linking or modifying them.
+        entry['files'][kind] = dict(path=str(file.relative_to(original.parent)), bytes=file.stat().st_size, sha256=sha256)
+        counts[kind] = dict(scanned=scanned, retained=retained)
+        validations[kind] = dict(rows=rows, projection_sha256=actual.hexdigest(), compressed_sha256=sha256)
+    if not entry['rows']['sampling'] or manifest_before != p.identity(manifest_file):
+        raise ValueError('Empty sampling projection or changed input manifest')
+    excluded = exclusions(taxa, taxon_rows)
+    missing = sorted(required_species(taxa) - {v[1] for v in parents.values() if v[0] == 'species'})
+    report = dict(schema='aviquiz-ebd-extract-recovery-v1', extracts_validated=True,
+                  extract_directory=str(original), projections=validations,
+                  taxon_exclusions=excluded, named_parents_to_resolve=missing)
+    if check_only:
+        return report
+    manifest_path = pathlib.Path(config['recovery_manifest']).resolve()
+    if manifest_path.parent != original.parent or manifest_path.exists():
+        raise ValueError('Use a new recovery manifest at the job root')
+    atomic(out / 'recovery-validation.json', report)
+    result = finish_extract(config, entry, taxa, parents, names, counts, taxon_rows, manifest_path=manifest_path)
+    result.update(recovered_from=str(original), recovery_validation=str(out / 'recovery-validation.json'))
+    return result
 
 def export(config):
  out=pathlib.Path(config['directory']);database=pathlib.Path(config['daily_database']);extract_manifest=config.get('place_metadata') or load(config['extract_manifest']);geo=config['scope']

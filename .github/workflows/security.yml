@@ -87,6 +87,14 @@ jobs:
           python -B scripts/test-ebd-local-sizing.py
           python -B scripts/test-ebd-ingest.py
           python -B scripts/test-ebd-aggregate-region.py
+      - name: Check legacy extract recovery and undescribed taxonomy handling
+        run: |
+          python -B scripts/test-process-ebd.py \
+            GeographyTests.test_undescribed_form_excluded_but_effort_and_named_species_retained \
+            GeographyTests.test_unknown_named_form_still_fails \
+            GeographyTests.test_recovery_refuses_changed_truncated_or_missing_extract \
+            GeographyTests.test_recovery_resolves_named_parent_from_foreign_partition \
+            GeographyTests.test_recovery_enforces_free_disk_floor_without_state_changes
 
   database:
     strategy:

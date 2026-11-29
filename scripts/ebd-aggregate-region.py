@@ -36,6 +36,14 @@ def safe_path(root, relative):
     return path
 
 
+def taxon_exclusion(category, scientific):
+    # This source placeholder has no named species identity. Do not assign it
+    # to a described relative or exempt ordinary forms/subspecies from mapping.
+    if category == 'form' and re.fullmatch(r'[A-Z][A-Za-z-]+ \[undescribed form\]', scientific):
+        return 'undescribed_form_without_species_identity'
+    return None
+
+
 def taxonomy(profile):
     taxa = profile['taxa']
     species = {}
@@ -48,7 +56,10 @@ def taxonomy(profile):
             canonical[key] = (scientific, common)
     mapping, excluded = {}, {}
     for key, (category, scientific, common) in taxa.items():
-        if category in ('species', 'issf', 'intergrade', 'form'):
+        reason = taxon_exclusion(category, scientific)
+        if reason:
+            excluded[key] = reason
+        elif category in ('species', 'issf', 'intergrade', 'form'):
             if scientific not in species:
                 raise ValueError('Identifiable taxon requires a source-native parent: ' + scientific)
             mapping[key] = species[scientific]
@@ -367,6 +378,8 @@ def aggregate(config):
             'region':region,'release':manifest['release'],'taxonomy_version':version,'processing_version':policy,
             'input_manifest':str(config['manifest']),'taxonomy_profile_sha256':p.checksum(Path(config['taxonomy_profile'])),
             'metrics':dict(metrics),'observation_outcomes':dict(outcomes),'cases':cases,
+            'taxon_exclusions':profile.get('taxon_exclusions',[]),
+            'taxonomy_policy':profile.get('taxonomy_policy','source-taxonomy-v1'),
             'daily_database_bytes':target.stat().st_size,'daily_database_sha256':p.checksum(target),
             'elapsed_seconds':time.monotonic()-started,'peak_rss_bytes':b.peak_rss(),
             'private_reconciliation_retained':True,'completed_years_for_reference':[2017,2025],

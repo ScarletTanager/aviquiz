@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import traceback
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('geo_data', HERE / 'ebd-geography-data.py')
@@ -44,15 +45,18 @@ def worker(job):
     try:
         for stage in ('extract', 'aggregate', 'export'):
             if stage in info.get('completed', {}): continue
-            folder = job / (stage + '-' + str(time.time_ns())); folder.mkdir()
-            info.update(phase=stage, stage_directory=str(folder)); write(job/'state.json', info)
+            operation = 'recover_extract' if stage == 'extract' and info.get('recovery_extract_directory') else stage
+            folder = job / (operation + '-' + str(time.time_ns())); folder.mkdir()
+            info.update(phase=operation, stage_directory=str(folder)); write(job/'state.json', info)
             settings = dict(config, directory=str(folder))
+            if operation == 'recover_extract':
+                settings.update(extract_directory=info['recovery_extract_directory'], recovery_manifest=str(job/(folder.name+'.manifest.json')))
             if stage == 'aggregate':
                 settings.update(region=config['scope'], manifest=info['completed']['extract']['manifest'], taxonomy_profile=info['completed']['extract']['profile'], max_file_bytes=config['disk_bytes'], seconds=max(1, config['seconds']-(time.time()-started)))
             if stage == 'export':
                 settings.update(daily_database=info['completed']['aggregate']['database'], extract_manifest=info['completed']['extract']['manifest'])
             stage_config = folder/'stage.json'; write(stage_config, settings)
-            child = subprocess.Popen([sys.executable, __file__, '_stage', stage, str(stage_config)], start_new_session=True)
+            child = subprocess.Popen([sys.executable, __file__, '_stage', operation, str(stage_config)], start_new_session=True)
             def stop(signum, frame):
                 os.killpg(child.pid, signal.SIGTERM)
                 child.wait()
@@ -67,7 +71,7 @@ def worker(job):
             finally:
                 if child.poll() is None:
                     os.killpg(child.pid, signal.SIGTERM); child.wait()
-            if child.returncode: raise RuntimeError(stage+' failed; inspect '+str(folder/'error.log'))
+            if child.returncode: raise RuntimeError(operation+' failed; inspect '+str(folder/'error.log'))
             result = json.loads((folder/'result.json').read_text())
             info.setdefault('completed', {})[stage] = result; write(job/'state.json', info)
         info.update(status='completed', phase='done', finished_at=time.time())
@@ -76,6 +80,74 @@ def worker(job):
     finally:
         info.pop('pid', None); write(job/'state.json', info); lock.close()
     return info['status'] == 'completed'
+
+
+def launch_worker(job, info, handle, root_lock, foreground=False):
+    write(job/'state.json', info)
+    handle.close()
+    with (job/'worker.log').open('a') as log:
+        child=subprocess.Popen([sys.executable,__file__,'_worker',str(job)],stdout=log,stderr=log,start_new_session=True)
+    for _ in range(100):
+        if state(job).get('status')=='running' or child.poll() is not None: break
+        time.sleep(.05)
+    root_lock.close()
+    if child.poll() is not None: raise ValueError('Job failed to start; inspect '+str(job/'worker.log'))
+    if foreground:
+        try: return child.wait()
+        except KeyboardInterrupt:
+            child.terminate(); child.wait(); return 130
+    print('Started',info['config']['scope'],'; status: '+str(job/'state.json')); return 0
+
+
+def recover_job(args, root):
+    job=root/args.scope
+    if not (job/'state.json').is_file(): raise ValueError('No existing job to recover')
+    with (root/'scheduler.lock').open('a+') as scheduler:
+        fcntl.flock(scheduler,fcntl.LOCK_EX)
+        handle=locked(job)
+        if handle is None: raise ValueError('This geography already has a running job')
+        try:
+            old=state(job)
+            if old.get('status') not in ('failed','stopped','interrupted','running') or old.get('phase') not in ('extract','recover_extract') or old.get('completed'):
+                raise ValueError('Recovery requires a failed/interrupted extraction with no completed stages; use --resume for later stages')
+            config=dict(old['config']);data.validate_scope(args.scope,config.get('parent'))
+            if config['scope']!=args.scope: raise ValueError('Job scope does not match')
+            original=Path(args.extract_dir or old.get('recovery_extract_directory') or old['stage_directory']).resolve()
+            if original.parent!=job.resolve() or not original.is_dir(): raise ValueError('Extract directory must be a direct stage directory of this job')
+            stage=data.load(original/'stage.json')
+            if Path(stage['directory']).resolve()!=original: raise ValueError('Extract stage directory does not match its configuration')
+            for key in ('scope','parent','manifest'):
+                if stage.get(key)!=config.get(key): raise ValueError('Extract stage configuration does not match job: '+key)
+            config['seconds']=args.hours*3600 if args.hours is not None else config['seconds']
+            config['disk_bytes']=args.disk_gib*GIB if args.disk_gib is not None else config['disk_bytes']
+            if not 3600<=config['seconds']<=72*3600 or not GIB<=config['disk_bytes']<=150*GIB: raise ValueError('Invalid recovery limits')
+            config['reserve_free_bytes']=max(60*GIB,config.get('reserve_free_bytes',0))
+            config['memory_bytes']=min(768*1024**2,config['memory_bytes'])
+            active=reserved=0
+            for other in root.iterdir():
+                if not other.is_dir() or other==job: continue
+                probe=locked(other)
+                if probe: probe.close()
+                else:
+                    active+=1;reserved+=max(0,state(other).get('config',{}).get('disk_bytes',20*GIB)-data.b.directory_bytes(other))
+            if active>=2: raise ValueError('At most two geography jobs may run at once')
+            used=data.b.directory_bytes(job)
+            if used>config['disk_bytes']: raise ValueError('Existing job exceeds recovery disk budget')
+            if shutil.disk_usage(root).free<config['reserve_free_bytes']+reserved+max(0,config['disk_bytes']-used): raise ValueError('Insufficient free disk for recovery and 60 GiB safety margin')
+            if args.check_only:
+                # Keep the job lock, but let other jobs enter the scheduler while
+                # this bounded read-only validation runs. No job state is changed.
+                fcntl.flock(scheduler,fcntl.LOCK_UN)
+                with tempfile.TemporaryDirectory(prefix='aviquiz-ebd-recovery-check-') as folder:
+                    cfg=dict(config,directory=folder,extract_directory=str(original),_deadline=time.monotonic()+config['seconds'])
+                    print(json.dumps(data.recover_extract(cfg,check_only=True),indent=2))
+                return 0
+            backup=job/('state-before-recovery-'+str(time.time_ns())+'.json');write(backup,old)
+            info=dict(old,config=config,status='starting',recovery_extract_directory=str(original),recovery_state_backup=str(backup))
+            info.pop('error',None);info.pop('pid',None)
+            return launch_worker(job,info,handle,scheduler)
+        finally:
+            handle.close()
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__); parser.add_argument('--root', type=Path, default=ROOT)
@@ -86,6 +158,7 @@ def main():
     q=sub.add_parser('convert'); q.add_argument('geography'); q.add_argument('--database',type=Path,required=True); q.add_argument('--report',type=Path,required=True); q.add_argument('--places',type=Path,required=True); q.add_argument('--taxonomy',type=Path,default=DEFAULT_TAXONOMY); q.add_argument('--photo-db',type=Path,default=DEFAULT_PHOTO_DB); q.add_argument('--output',type=Path,required=True); q.add_argument('--first-year',type=int); q.add_argument('--last-year',type=int)
     for cmd in ('start','run'):
         q=sub.add_parser(cmd); q.add_argument('scope'); q.add_argument('--parent'); q.add_argument('--manifest',type=Path,default=DEFAULT_MANIFEST); q.add_argument('--taxonomy',type=Path,default=DEFAULT_TAXONOMY); q.add_argument('--photo-db',type=Path,default=DEFAULT_PHOTO_DB); q.add_argument('--resume',action='store_true'); q.add_argument('--disk-gib',type=int,default=20); q.add_argument('--hours',type=int,default=24); q.add_argument('--first-year',type=int,default=2017); q.add_argument('--last-year',type=int,default=2025)
+    q=sub.add_parser('recover',help='Validate/reuse an incomplete extraction, then run remaining stages');q.add_argument('scope');q.add_argument('--extract-dir',type=Path);q.add_argument('--check-only',action='store_true');q.add_argument('--hours',type=int);q.add_argument('--disk-gib',type=int)
     for cmd in ('status','stop'):
         q=sub.add_parser(cmd); q.add_argument('scope',nargs='?' if cmd=='status' else None)
     q=sub.add_parser('_worker');q.add_argument('job',type=Path)
@@ -171,6 +244,9 @@ def main():
                     except (FileNotFoundError,json.JSONDecodeError): pass
             print(json.dumps(info,indent=2))
         return 0
+    if args.command=='recover':
+        data.validate_scope(args.scope,'US' if args.scope.startswith('L') else None)
+        return recover_job(args,root)
     data.validate_scope(args.scope,getattr(args,'parent',None) or ('US' if args.scope.startswith('L') else None))
     job=root/args.scope
     if args.command=='stop':
@@ -212,20 +288,7 @@ def main():
         if not args.manifest.is_file() or not args.taxonomy.is_file(): raise ValueError('Manifest and taxonomy must be existing files')
         config=dict(scope=args.scope,parent=args.parent,manifest=str(args.manifest.resolve()),taxonomy=str(args.taxonomy.resolve()),shared_photo_db=str(args.photo_db.resolve()),first_year=args.first_year,last_year=args.last_year,photo_sources=[],seconds=args.hours*3600,disk_bytes=args.disk_gib*GIB,memory_bytes=768*1024**2,reserve_free_bytes=60*GIB)
         info=dict(config=config,status='starting',completed={})
-    write(job/'state.json',info)
-    # The worker acquires the lock; keep scheduler serialized until it does so.
-    handle.close()
-    log=(job/'worker.log').open('a'); child=subprocess.Popen([sys.executable,__file__,'_worker',str(job)],stdout=log,stderr=log,start_new_session=True)
-    for _ in range(100):
-        if state(job).get('status')=='running' or child.poll() is not None: break
-        time.sleep(.05)
-    root_lock.close()
-    if child.poll() is not None: raise ValueError('Job failed to start; inspect '+str(job/'worker.log'))
-    if args.command=='run':
-        try: return child.wait()
-        except KeyboardInterrupt:
-            child.terminate(); child.wait(); return 130
-    print('Started',args.scope,'; status: '+str(job/'state.json')); return 0
+    return launch_worker(job,info,handle,root_lock,foreground=args.command=='run')
 
 if __name__=='__main__':
     try: sys.exit(main())

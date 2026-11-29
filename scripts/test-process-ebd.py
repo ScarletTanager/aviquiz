@@ -10,6 +10,9 @@ import subprocess
 import sys
 import time
 import unittest
+import gzip
+import fcntl
+from unittest.mock import patch
 
 HERE=Path(__file__).resolve().parent
 def module(name,file):
@@ -18,6 +21,123 @@ tests=module('aggregate_tests','test-ebd-aggregate-region.py')
 geo=module('geo','ebd-geography-data.py')
 
 class GeographyTests(tests.AggregateTests):
+    def append_taxon(self, inputs, scientific='Deconychura [undescribed form]', category='form'):
+        path=Path(inputs['manifest']);manifest=json.loads(path.read_text());entry=manifest['partitions'][0]
+        file=path.parent/entry['files']['observations']['path']
+        with gzip.open(file,'rt') as f: lines=f.readlines()
+        fields=geo.p.PROJECTION['observations'];values=lines[1].rstrip('\n').split('\t');row=dict(zip(fields,values))
+        row.update({'TAXON CONCEPT ID':'TU','CATEGORY':category,'SCIENTIFIC NAME':scientific,'COMMON NAME':'Undescribed test bird'})
+        with gzip.open(file,'wt') as f:f.writelines(lines);f.write('\t'.join(row[k] for k in fields)+'\n')
+        entry['rows']['observations']+=1;entry['files']['observations'].update(bytes=file.stat().st_size,sha256=geo.p.checksum(file))
+        path.write_text(json.dumps(manifest))
+
+    def legacy_job(self):
+        inputs=self.inputs();self.append_taxon(inputs)
+        jobs=self.root/'jobs';job=jobs/'US-NC';extract=job/'extract-legacy';extract.mkdir(parents=True)
+        taxonomy=self.root/'current.json';taxonomy.write_text(json.dumps([
+            dict(sciName='Avis test',comName='Test bird',speciesCode='testbird',category='species',familySciName='Testidae',taxonOrder=1),
+            dict(sciName='Setophaga kirtlandii',comName="Kirtland's Warbler",speciesCode='kirwar',category='species',familySciName='Parulidae',taxonOrder=2)]))
+        config=dict(scope='US-NC',parent=None,manifest=inputs['manifest'],taxonomy=str(taxonomy),shared_photo_db=str(self.root/'photos.sqlite'),
+                    first_year=2017,last_year=2025,photo_sources=[],seconds=3600,disk_bytes=geo.GIB,memory_bytes=768*1024**2,reserve_free_bytes=0)
+        result=geo.extract(dict(config,directory=str(extract),_deadline=time.monotonic()+60))
+        # Mimic the old failure: the gzipped extracts survive, final manifests do not.
+        Path(result['manifest']).unlink();Path(result['profile']).unlink();Path(result['taxonomy_exclusions']).unlink()
+        (extract/'stage.json').write_text(json.dumps(dict(config,directory=str(extract))))
+        (extract/'error.log').write_text('ValueError: Source species parents unresolved; see taxonomy-unresolved.json\n')
+        info=dict(config=config,status='failed',phase='extract',completed={},stage_directory=str(extract),error='legacy taxonomy failure')
+        (job/'state.json').write_text(json.dumps(info))
+        return jobs,job,extract,config
+
+    def test_undescribed_form_excluded_but_effort_and_named_species_retained(self):
+        jobs,job,extract,config=self.legacy_job();recovery=job/'recovery';recovery.mkdir()
+        result=geo.recover_extract(dict(config,directory=str(recovery),extract_directory=str(extract),recovery_manifest=str(job/'recovered.manifest.json'),_deadline=time.monotonic()+60))
+        profile=json.loads(Path(result['profile']).read_text());self.assertEqual(profile['taxon_exclusions'][0]['rows'],1)
+        self.assertEqual(profile['taxon_exclusions'][0]['reason'],'undescribed_form_without_species_identity')
+        aggregate=self.root/'recovered-aggregate';aggregate.mkdir()
+        report=geo.aggregate.aggregate(dict(config,directory=str(aggregate),region='US-NC',manifest=result['manifest'],taxonomy_profile=result['profile'],max_file_bytes=geo.GIB))
+        self.assertEqual(report['observation_outcomes']['excluded_taxon:undescribed_form_without_species_identity'],1)
+        self.assertEqual(len(report['taxon_exclusions']),1)
+        with sqlite3.connect(aggregate/'daily.sqlite') as c:
+            self.assertEqual(c.execute("SELECT SUM(checklist_count) FROM ebd_effort_day WHERE place_id='US-NC'").fetchone()[0],5)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM ebd_taxon WHERE taxon_key='TU'").fetchone()[0],0)
+
+    def test_unknown_named_form_still_fails(self):
+        inputs=self.inputs();self.append_taxon(inputs,'Unknownus validus')
+        out=self.root/'extract';out.mkdir()
+        with self.assertRaisesRegex(ValueError,'parents unresolved'):
+            geo.extract(dict(scope='US-NC',manifest=inputs['manifest'],directory=str(out),_deadline=time.monotonic()+60,reserve_free_bytes=0))
+        self.assertEqual(json.loads((out/'taxonomy-unresolved.json').read_text()),['Unknownus validus'])
+        self.assertIsNone(geo.aggregate.taxon_exclusion('species','Deconychura [undescribed form]'))
+
+    def test_recovery_refuses_changed_truncated_or_missing_extract(self):
+        jobs,job,extract,config=self.legacy_job();out=job/'recovery';out.mkdir()
+        settings=dict(config,directory=str(out),extract_directory=str(extract),recovery_manifest=str(job/'recovered.manifest.json'),_deadline=time.monotonic()+60)
+        file=extract/'observations.tsv.gz';original=file.read_bytes()
+        with gzip.open(file,'rt') as f:lines=f.readlines()
+        for content in [original[:-10],gzip.compress((''.join(lines[:-1])).encode()),gzip.compress((''.join(lines+[lines[-1]])).encode())]:
+            file.write_bytes(content)
+            with self.assertRaises((ValueError,EOFError,OSError)):geo.recover_extract(settings)
+            self.assertFalse((job/'recovered.manifest.json').exists())
+        file.write_bytes(original);file.unlink()
+        with self.assertRaises(OSError):geo.recover_extract(settings)
+
+    def test_recovery_cli_preflight_and_background_completion(self):
+        jobs,job,extract,config=self.legacy_job();command=[sys.executable,str(HERE/'process-ebd.py'),'--root',str(jobs)]
+        state_before=(job/'state.json').read_bytes();files={p.name:(p.read_bytes(),p.stat().st_mtime_ns) for p in extract.glob('*.tsv.gz')}
+        checked=subprocess.run(command+['recover','US-NC','--check-only'],capture_output=True,text=True)
+        self.assertEqual(checked.returncode,0,checked.stderr);summary=json.loads(checked.stdout)
+        self.assertTrue(summary['extracts_validated']);self.assertEqual(len(summary['taxon_exclusions']),1)
+        self.assertEqual((job/'state.json').read_bytes(),state_before);self.assertFalse(Path(config['shared_photo_db']).exists())
+        with (job/'job.lock').open('a+') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            blocked=subprocess.run(command+['recover','US-NC'],capture_output=True,text=True)
+            self.assertNotEqual(blocked.returncode,0);self.assertIn('running job',blocked.stderr)
+        started=subprocess.run(command+['recover','US-NC'],capture_output=True,text=True)
+        self.assertEqual(started.returncode,0,started.stderr)
+        try:
+            for _ in range(300):
+                info=json.loads((job/'state.json').read_text())
+                if info['status'] in ('completed','failed'):break
+                time.sleep(.1)
+            self.assertEqual(info['status'],'completed',json.dumps(info))
+            self.assertIn('recovered_from',info['completed']['extract']);self.assertTrue(Path(info['completed']['export']['package']).is_dir())
+            geo.packages.validate(info['completed']['export']['package'])
+            self.assertTrue(Path(info['recovery_state_backup']).is_file())
+            for name,(content,mtime) in files.items():
+                self.assertEqual((extract/name).read_bytes(),content);self.assertEqual((extract/name).stat().st_mtime_ns,mtime)
+            repeated=subprocess.run(command+['recover','US-NC'],capture_output=True,text=True);self.assertNotEqual(repeated.returncode,0)
+        finally:
+            subprocess.run(command+['stop','US-NC'],capture_output=True,text=True)
+
+    def test_recovery_resolves_named_parent_from_foreign_partition(self):
+        inputs=self.inputs();self.append_taxon(inputs,'Validus externus','issf')
+        manifest_path=Path(inputs['manifest']);manifest=json.loads(manifest_path.read_text());foreign=manifest['partitions'][1]
+        with gzip.open(manifest_path.parent/foreign['files']['sampling']['path'],'rt') as f:
+            fields=f.readline().strip().split('\t');sample=dict(zip(fields,f.readline().rstrip('\n').split('\t')))
+        row={k:sample.get(k,'') for k in geo.p.PROJECTION['observations']};row.update({'TAXON CONCEPT ID':'TV','CATEGORY':'species','SCIENTIFIC NAME':'Validus externus','COMMON NAME':'External bird','OBSERVATION COUNT':'1','APPROVED':'1'})
+        file=manifest_path.parent/foreign['files']['observations']['path']
+        with gzip.open(file,'wt') as f:f.write('\t'.join(geo.p.PROJECTION['observations'])+'\n');f.write('\t'.join(row[k] for k in geo.p.PROJECTION['observations'])+'\n')
+        foreign['rows']['observations']=1;foreign['files']['observations'].update(bytes=file.stat().st_size,sha256=geo.p.checksum(file));manifest_path.write_text(json.dumps(manifest))
+        job=self.root/'job';extract=job/'extract';extract.mkdir(parents=True)
+        config=dict(scope='US-NC',parent=None,manifest=inputs['manifest'],directory=str(extract),reserve_free_bytes=0,_deadline=time.monotonic()+60)
+        original=geo.extract(config);Path(original['manifest']).unlink();Path(original['profile']).unlink()
+        (extract/'stage.json').write_text(json.dumps({k:v for k,v in config.items() if not k.startswith('_')}))
+        out=job/'recovery';out.mkdir()
+        recovered=geo.recover_extract(dict(config,directory=str(out),extract_directory=str(extract),recovery_manifest=str(job/'recovered.manifest.json')))
+        profile=json.loads(Path(recovered['profile']).read_text())
+        self.assertEqual(profile['external_species_parents']['TV'][1],'Validus externus')
+        self.assertEqual(profile['parent_provenances'][0]['region'],'US-VA')
+
+    def test_recovery_enforces_free_disk_floor_without_state_changes(self):
+        import argparse
+        cli=module('recovery_cli','process-ebd.py')
+        jobs,job,extract,config=self.legacy_job();before=(job/'state.json').read_bytes()
+        usage=shutil.disk_usage(jobs)
+        with patch.object(cli.shutil,'disk_usage',return_value=type(usage)(usage.total,usage.used,59*geo.GIB)):
+            with self.assertRaisesRegex(ValueError,'60 GiB safety margin'):
+                cli.recover_job(argparse.Namespace(scope='US-NC',extract_dir=None,hours=None,disk_gib=None,check_only=True),jobs)
+        self.assertEqual((job/'state.json').read_bytes(),before)
+
     def test_shared_queue_keeps_collected_coverage(self):
         catalog=self.root/'catalog.json';db=self.root/'photos.sqlite'
         photos=[dict(id=str(q*10+i),observationDate=f'2025-{(q-1)*3+1:02}-01') for q in range(1,5) for i in range(2)]

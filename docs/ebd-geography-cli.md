@@ -19,7 +19,60 @@ Jobs retain all source years in daily SQLite facts. The serving export defaults 
 
 At most two jobs per root run concurrently, with default 20 GiB/job, 768 MiB worker memory, 24 hours, and a 60 GiB free-space floor. Adjust `--disk-gib` or `--hours` as needed. Do not bypass the concurrency limit with multiple roots to start additional simultaneous jobs. A fresh root can preserve prior completed runs: `scripts/process-ebd --root ../../outputs/ebd_jobs_next start CO`.
 
-Each geography has independent state and stage folders. Resume verifies completed extraction/aggregation and restarts an interrupted stage in a new folder. Unresolved taxonomy stops with a report rather than guessing. The private extracts and reconciliation files must not be published. Status's `completed.export.package` identifies the package directory.
+Each geography has independent state and stage folders. Resume verifies completed extraction/aggregation and restarts an interrupted stage in a new folder. Missing mappings for named species still stop with a report rather than guessing. An eBird `form` explicitly identified as `Genus [undescribed form]` has no named species identity: it is excluded from species detections, with its ID, names, reason and row count recorded in `taxonomy-exclusions.json` and the aggregation report. Its checklist effort remains included. This rule does not silently exclude ordinary forms, subspecies or unresolved named species. The private extracts and reconciliation files must not be published. Status's `completed.export.package` identifies the package directory.
+
+### Recover a failed extraction without writing it again
+
+Use `recover` when a failed/interrupted **extraction** left both complete compressed
+projections but did not publish its final taxonomy profile/manifest. It also handles
+legacy failures created before this recovery command existed. For Ecuador:
+
+```sh
+scripts/process-ebd --root ../../outputs/ebd_jobs_ec recover EC --check-only
+scripts/process-ebd --root ../../outputs/ebd_jobs_ec recover EC
+scripts/process-ebd --root ../../outputs/ebd_jobs_ec status EC
+```
+
+`--check-only` runs in the foreground and leaves job state, extracts, and the photo
+queue unchanged. It verifies the original partition checksums and streams the
+selected source projections and saved extracts to compare exact ordered projected
+content and row counts. Reading both gzip streams to completion checks their
+integrity. Missing, truncated, altered, out-of-scope or mismatched extracts are
+rejected. This is real validation, not a check for the presence of files, and may
+take several minutes for large extracts. It reports exclusions and named parents
+that still require lookup; it does not perform the foreign-parent search.
+
+Without `--check-only`, `recover` starts a managed background job. It first repeats
+that validation, then resolves any remaining **named** species parents against the
+original partitions, stopping the search once all are found. It does not search
+for a described parent for the excluded undescribed form. It publishes new
+metadata, marks extraction complete, and proceeds to aggregation/export and the
+shared photo queue automatically. Aggregation may still need its normal foreign
+sampling reconciliation; recovery does not bypass that correctness check.
+
+The compressed extracts are never copied, linked, overwritten or deleted. New
+metadata goes in a `recover_extract-*` attempt folder and a new manifest at the
+job root referencing the existing files. The original failure logs remain intact,
+and `state-before-recovery-*.json` preserves the prior job state. Inspect
+`completed.extract.recovery_validation` and `completed.extract.taxonomy_exclusions`
+in status for the resulting private reports. Keep the original extract directory
+while this job or its later resume depends on it.
+
+Recovery inherits the job's scope, input release, year range, taxonomy and photo
+queue. Optional `--hours` (1–72) and `--disk-gib` (1–150) override its work budget;
+the memory ceiling is at most 768 MiB and the free-space floor is at least 60 GiB.
+It obeys the same geography lock and two-jobs-per-root limit. Do not use separate
+roots to evade that limit. `stop EC` works normally. After stopping/failing during
+recovery, `start EC --resume` retains the saved original-extract pointer and retries
+recovery, rather than rewriting those TSVs. After extraction has completed, use
+normal `--resume` for subsequent-stage failures.
+
+`--extract-dir PATH` may select another extract attempt belonging directly to the
+same geography job. Otherwise the most recent failed extract (or original extract
+from an earlier recovery attempt) is selected. Recovery refuses active jobs and
+jobs with completed stages. If validation fails because a file is incomplete,
+preserve the old job and run a new extraction in a new root; do not manually mark
+the failed extraction complete.
 
 ## 2. Convert an existing validated daily database instead
 
