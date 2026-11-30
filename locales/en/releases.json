@@ -37,5 +37,10 @@
   "alpha08Intro": "Includes all features and improvements from v0.2.0-alpha.7, with longer-lasting sign-in and more consistent account behavior.",
   "alpha08Sessions": "Stay signed in for up to a year unless you sign out or your session is revoked. Guest quizzes remain available without an account.",
   "alpha08Tabs": "Sign-in, sign-out and account changes are shared across browser tabs, with protections to keep account permissions and statistics separate. Reload existing tabs once after this update.",
-  "alpha08Errors": "Clearer error messages and reference codes help identify and resolve problems while preserving quiz selections."
+  "alpha08Errors": "Clearer error messages and reference codes help identify and resolve problems while preserving quiz selections.",
+  "alpha09Intro": "Includes all features and improvements from v0.2.0-alpha.8, with clearer privacy choices and a refreshed home page.",
+  "alpha09Consent": "Independent choices for recent browser statistics and aggregate site analytics, with Privacy choices available in the footer. Returning visitors are asked for the additional analytics consent.",
+  "alpha09Metrics": "A restricted Site metrics page gives authorized operators aggregate adoption counts and simple charts, without individual scores or account-linked activity. Collection is activated separately after operational readiness checks.",
+  "alpha09Home": "Consistent homepage headings and a coverage map showing current availability, coming-soon countries, Western Hemisphere beta plans and worldwide coverage planned for general availability.",
+  "alpha09Answer": "Check Answer stays disabled until a nonblank species name is entered, helping prevent accidental empty submissions in photo and audio quizzes."
 }
