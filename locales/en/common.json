@@ -40,7 +40,7 @@
   "englishLanguage": "English",
   "spanishLanguage": "Español (Colombia)",
   "changeLanguageWarning": "Changing language reloads this page. An unfinished quiz or unsaved edits may be lost. Continue?",
-  "languagePreferenceDetails": "Your selected interface language is remembered in a preference cookie, separate from statistics storage. Signing in also uses a protected, essential session cookie for up to 365 days, until you sign out. This cookie does not store quiz answers.",
+  "languagePreferenceDetails": "Your selected interface language is remembered in a preference cookie, separate from statistics storage. Signing in also uses a protected, essential session cookie for up to 365 days, until you sign out. This cookie does not store quiz answers. Tabs exchange a temporary random change notification containing no credentials or account details.",
   "day": "Day",
   "releaseNotes": "Release notes",
   "home": "Home",

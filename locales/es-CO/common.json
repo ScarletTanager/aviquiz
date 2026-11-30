@@ -40,7 +40,7 @@
   "englishLanguage": "English",
   "spanishLanguage": "Español (Colombia)",
   "changeLanguageWarning": "Cambiar el idioma recarga esta página. Puede perder un cuestionario sin terminar o cambios sin guardar. ¿Desea continuar?",
-  "languagePreferenceDetails": "El idioma seleccionado se recuerda en una cookie de preferencias, independiente del almacenamiento de estadísticas. Al iniciar sesión también se usa una cookie esencial y protegida por un máximo de 365 días, hasta que cierres sesión. Esta cookie no almacena respuestas de los cuestionarios.",
+  "languagePreferenceDetails": "El idioma seleccionado se recuerda en una cookie de preferencias, independiente del almacenamiento de estadísticas. Al iniciar sesión también se usa una cookie esencial y protegida por un máximo de 365 días, hasta que cierres sesión. Esta cookie no almacena respuestas de los cuestionarios. Las pestañas intercambian una notificación temporal y aleatoria de cambio que no contiene credenciales ni datos de la cuenta.",
   "day": "Día",
   "releaseNotes": "Notas de versión",
   "home": "Inicio",

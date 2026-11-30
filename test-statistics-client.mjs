@@ -48,7 +48,7 @@ try{
  offline=false;await store.refresh();assert.equal(store.records.filter(r=>r.pending).length,0);
  const before=store.histories.photo.species.norcar.attempts.length;
  store.chooseConsent('decline');store.record(event());await store.sync();assert.equal(disk.getItem(RECENT_QUIZZES_KEY),null);assert.equal(store.histories.photo.species.norcar.attempts.length,before+1);
- actor=1;await store.refresh();assert.equal(store.owner,users[1]);assert.equal(store.histories.photo.species.norcar,undefined);
+ actor=1;const retained=JSON.stringify(store.records);store.invalidateAccount();assert.equal(store.owner,'guest');assert.equal(store.account,false);assert.equal(store.histories.photo.species.norcar,undefined);assert.equal(JSON.stringify(store.records),retained);await store.refresh();assert.equal(store.owner,users[1]);assert.equal(store.histories.photo.species.norcar,undefined);
  store.record(event(),users[0]);assert.equal(Number((await db.prepare('SELECT COUNT(*) n FROM user_statistics_summary WHERE user_id=?').bind(users[1]).first()).n),0);
  actor=null;await store.refresh();assert.equal(store.account,false);assert.equal(store.histories.photo.species.norcar,undefined);
  console.log('Passed browser consent, combined five-quiz limit, protected legacy import, offline retries, idempotent reload, opt-out, exclusions, no-consent account save, and account isolation.');

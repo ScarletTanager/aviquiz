@@ -53,6 +53,8 @@ export async function sessionApi(request,env,options={}){
   if(url.pathname==='/api/session/logout'){
    // Do not clear the cookie if the local revocation write fails: the user can
    // retry. Upstream failure is queued after local authorization is terminated.
+   const expected=request.headers.get('x-aviquiz-account');
+   if(expected&&(await sessionForRequest(request,env,{...options,validateId}))?.payload.identity.subject!==expected){const response=json({error:t('worker-sessions:accountChanged')},409);response.headers.set('x-aviquiz-account-changed','true');return response;}
    await terminateSession(request,env,options);
    const target=new URL('/logout',settings.domain);target.search=new URLSearchParams({client_id:settings.clientId,logout_uri:settings.origin+'/'}).toString();
    const response=json({signedOut:true,url:target.href});response.headers.append('set-cookie',cookie(SESSION_COOKIE,'',0));response.headers.append('set-cookie',cookie(LOGIN_COOKIE,'',0));return response;
@@ -60,8 +62,9 @@ export async function sessionApi(request,env,options={}){
   if(url.pathname!=='/api/session')return json({error:t('worker-sessions:invalidRequest')},404);
   const session=await sessionForRequest(request,env,{...options,validateId});
   const response=json(session?{authenticated:true,profile:{sub:session.payload.identity.subject,email:session.payload.identity.email,email_verified:session.payload.identity.emailVerified},expiresAt:new Date(session.payload.absoluteExpires).toISOString(),checkAfter:Math.max(1000,Math.min(900000,session.payload.tokenExpires-now-120000))}:{authenticated:false});
-  if(session)response.headers.append('set-cookie',cookie(SESSION_COOKIE,session.id,(session.payload.absoluteExpires-now)/1000));
-  else if(cookieValue(request,SESSION_COOKIE))response.headers.append('set-cookie',cookie(SESSION_COOKIE,'',0));
+  // Only explicit sign-in/out changes browser cookies. A delayed status response
+  // must never overwrite or delete a newer session established in another tab.
+  // The callback already set the fixed absolute cookie expiry; polling cannot extend it.
   return response;
  }catch{
   console.error(JSON.stringify({event:'session_request_unavailable'}));return json({error:t('worker-sessions:temporary')},503);

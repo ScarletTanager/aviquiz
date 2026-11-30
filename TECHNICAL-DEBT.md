@@ -62,7 +62,8 @@ and tests cover the relevant failure and recovery paths.
 
 ## TD-002: Share sign-in state across browser tabs
 
-Priority: Next after TD-001. Status: Open; implementation explicitly deferred by Sandy.
+Priority: Next after TD-001.
+Status: Implemented on dev; persistent-session activation and staging acceptance pending.
 Recorded November 29, 2026.
 
 Reported production behavior on alpha.7: signing in in one tab does not sign in a
@@ -82,8 +83,18 @@ Acceptance criteria:
   its presence on dev is not evidence that production is fixed. Deploy only through
   the approved staging/testing/production flow when the work is resumed.
 
-No session implementation, activation, key provisioning or deployment is authorized
-by this debt-recording request.
+November 29 follow-up: Sandy authorized TD-002 implementation. The deployed legacy
+client uses sessionStorage, which isolates credentials by tab. The completed dev
+implementation uses the existing opt-in server session and shared HttpOnly cookie,
+with credential-free BroadcastChannel notifications and ephemeral storage-event
+fallback. New/reloaded tabs restore from the server; stale status/permission work
+is discarded or canceled, and status responses never rewrite authentication cookies.
+Expected-subject guards reject stale account operations. Statistics views clear on
+confirmed identity changes while pending contributions keep their original owner.
+Existing quizzes remain usable. Automated tests cover client races, both database
+adapters and real browser tabs with a local HTTPS/fake-provider fixture. No real
+Cognito action, key provisioning, staging activation or production deployment has
+been performed for this task. Verify the documented staging checklist before closure.
 
 ## TD-003: Migrate remaining legacy failure handlers to structured causes
 
@@ -100,4 +111,4 @@ Audit these handlers and background jobs individually, preserving safe causes,
 request correlation, localized messages and existing security/consent behavior.
 Add appropriate catalog/runbook entries and fault tests. Do not log credentials,
 change authentication flows, retry writes or send invitations as diagnostic probes.
-This follow-up is distinct from TD-002's deferred cross-tab sign-in behavior.
+This follow-up is distinct from TD-002's cross-tab sign-in behavior.

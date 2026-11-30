@@ -4,5 +4,6 @@
   "methodNotAllowed": "Method not allowed.",
   "useSite": "Use the account controls on this site.",
   "busy": "Sign-in is busy. Please try again shortly.",
-  "temporary": "Account sign-in is temporarily unavailable. Please retry; guest quizzes remain available."
+  "temporary": "Account sign-in is temporarily unavailable. Please retry; guest quizzes remain available.",
+  "accountChanged": "Your signed-in account changed. Please check your account and try again."
 }

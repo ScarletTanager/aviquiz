@@ -73,7 +73,7 @@ function renderStatistics(){
   $('accuracy-title').textContent=t("app:your_id_accuracy_d1afd854", {v0:(mediumName(statsMedium()))});
   $('stats-medium-help').textContent=statsMedium()==='audio'?t("app:audio_history_only_audio_site_rates_do_not_measure_mast_58d48e0b"):t("app:visual_history_only_existing_photo_quiz_history_is_reta_088ac1de");
   $('site-stats-help').textContent=siteOnlyStats()?t("app:site_only_quizzes_answers_from_this_exact_site_with_all_56ec90fb"):t("app:all_quiz_scopes_use_each_target_species_correct_and_att_bb0f16ba");
-  const progress=histories[statsMedium()];
+  const progress=currentHistory(statsMedium());
   const last=progress.latestOverall;
   $('statistics-latest-summary').textContent=last?t("app:latest_quiz_correct_questions_species_shown_e250b119", {v0:(last.correct),v1:(last.scored),v2:(formatRate(last.scored?last.correct/last.scored:null)),v3:(last.questions),v4:(last.species),v5:(last.eligibleSpecies)}):t("app:latest_quiz_no_comparison_result_yet_61ddad18");
   const stats=accuracyStatistics(data.birds,data.sites,progress,{siteOnly:siteOnlyStats()});
@@ -96,7 +96,7 @@ function renderSpeciesList(){
   if(!data||!speciesScope)return;
   const {kind,id}=speciesScope;
   const siteOnly=kind==='site'&&speciesScope.siteOnly;
-  const rows=speciesAccuracy(data.birds,histories[speciesScope.medium],kind,id,{siteOnly});
+  const rows=speciesAccuracy(data.birds,currentHistory(speciesScope.medium),kind,id,{siteOnly});
   const title=kind==='site'?data.sites.find(s=>s.code===id)?.name:id;
   $('species-title').textContent=title;
   $('species-kind').textContent=kind==='site'?t("app:site_species_5af1988b"):t("app:family_species_99cd382b");
@@ -130,10 +130,11 @@ function pool(settings=formSettings()){
   if(settings.route)return settings.mistakeIds?settings.route.pool.filter(b=>settings.mistakeIds.includes(b.id)):settings.route.pool;
   const medium=settings.medium||'photo';
   if(settings.mode==='annotations')return unreviewedPhotos(annotatedBirds(eligibleBirds(data.birds,settings.site,'none',settings.family)),reviewedPhotos);
-  const birds=settings.mode==='review'?reviewBirds(data.birds,histories[medium],settings.site,settings.family,settings.mistakeIds):eligibleBirds(data.birds,settings.site,settings.filter,settings.family);
+  const birds=settings.mode==='review'?reviewBirds(data.birds,currentHistory(medium),settings.site,settings.family,settings.mistakeIds):eligibleBirds(data.birds,settings.site,settings.filter,settings.family);
   if(medium==='audio')return audioBirds(birds,audioCatalog,settings.site);
   return settings.pilotTips?annotatedBirds(birds):birds;
 }
+function currentHistory(medium){return accountStatistics?.histories[medium]||histories[medium];}
 function readProgress(medium=selectedMedium()){
   if(accountStatistics)histories[medium]=accountStatistics.histories[medium];
 }
@@ -163,7 +164,7 @@ function updatePool(){
   $('lifer-filters').hidden=review;$('lifer-filters').disabled=review;$('review-help').hidden=!review;
   $('review-help').textContent=t("app:review_species_missed_more_than_25_of_the_time_over_the_7d71b906", {v0:(mediumName(medium))});
   $('family-help').textContent=settings.allSpecies&&!annotationReview?t("app:all_eligible_species_each_playable_species_appears_once_5941de63"):review?t("app:site_and_family_filters_apply_to_mistakes_in_the_select_479b67cf"):t("app:choose_a_family_to_practice_different_of_the_same_speci_d512f4bc", {v0:(audio?t("common:recordings"):t("common:photos"))});
-  let base=review?reviewBirds(data.birds,histories[medium],settings.site):eligibleBirds(data.birds,settings.site,settings.filter);
+  let base=review?reviewBirds(data.birds,currentHistory(medium),settings.site):eligibleBirds(data.birds,settings.site,settings.filter);
   if(audio)base=audioBirds(base,audioCatalog,settings.site).filter(b=>b.photos.length);
   if(annotationReview)base=pool({...settings,family:'all'});
   const represented=new Set(base.map(b=>familyName(b.family))),families=[...new Set(data.birds.map(b=>familyName(b.family)))].filter(f=>$('show-all-families').checked||represented.has(f));
@@ -172,7 +173,7 @@ function updatePool(){
   if($('family').value!==settings.family){updatePool();return;}
   for(const option of $('family').options){if(option.value==='all')continue;const n=base.filter(b=>familyName(b.family)===option.value).length;option.textContent=t("app:species_6c457207", {v0:(familyLabel(option.value)),v1:(n)});}
   const covered=birds.filter(b=>b.photos.length).length;
-  $('pool').textContent=!ready.length?(review?(recentMistakeIds(histories[medium]).length?t("app:no_playable_review_birds_match_these_filters_try_anothe_76f625bd", {v0:(mediumName(medium))}):t("app:no_birds_currently_exceed_a_25_miss_rate_start_a_regula_774d4dd9", {v0:(mediumName(medium))})):t("app:no_match_these_filters_try_another_family_site_or_lifer_40bb1d79", {v0:(audio?t("app:verified_recordings_38a24513"):t("common:photos"))})):`${covered} ${review?t("app:species_to_review_270c4bea"):t("app:eligible_species_with_f39918b3")+(audio?t("common:audioMedium"):t("common:photos"))}${audio?t("app:scoped_species_e8c3359d", {v0:(birds.length)}):''} · ${ready.length} ${familyMode?(audio?t("common:recordings"):t("app:different_photographs_2b594cbd"))+t("app:species_may_repeat_ef69644c"):t("app:species_questions_9c9f81fe")}${!annotationReview&&!review&&requested>new Set(birds.map(b=>b.id)).size?t("app:additional_questions_use_newly_shuffled_species_rounds_fc69f6cb"):(annotationReview||review)&&requested>ready.length?t("app:quiz_will_use_questions_afe6a1ab", {v0:(ready.length)}):''}`;
+  $('pool').textContent=!ready.length?(review?(recentMistakeIds(currentHistory(medium)).length?t("app:no_playable_review_birds_match_these_filters_try_anothe_76f625bd", {v0:(mediumName(medium))}):t("app:no_birds_currently_exceed_a_25_miss_rate_start_a_regula_774d4dd9", {v0:(mediumName(medium))})):t("app:no_match_these_filters_try_another_family_site_or_lifer_40bb1d79", {v0:(audio?t("app:verified_recordings_38a24513"):t("common:photos"))})):`${covered} ${review?t("app:species_to_review_270c4bea"):t("app:eligible_species_with_f39918b3")+(audio?t("common:audioMedium"):t("common:photos"))}${audio?t("app:scoped_species_e8c3359d", {v0:(birds.length)}):''} · ${ready.length} ${familyMode?(audio?t("common:recordings"):t("app:different_photographs_2b594cbd"))+t("app:species_may_repeat_ef69644c"):t("app:species_questions_9c9f81fe")}${!annotationReview&&!review&&requested>new Set(birds.map(b=>b.id)).size?t("app:additional_questions_use_newly_shuffled_species_rounds_fc69f6cb"):(annotationReview||review)&&requested>ready.length?t("app:quiz_will_use_questions_afe6a1ab", {v0:(ready.length)}):''}`;
   $('audio-scope-help').hidden=!audio;
   if(audio){const tiers=[0,0,0,0,0,0];for(const bird of birds)if(bird.photos.length)tiers[bird.photos[0].match.rank]++;$('audio-scope-help').textContent=t("app:best_matches_for_this_scope_site_area_same_department_c_2dba7b39", {v0:(tiers[0]+tiers[1]),v1:(tiers[2]),v2:(tiers[3]),v3:(tiers[4]+tiers[5])});}
   $('count').removeAttribute('max');$('start').disabled=!ready.length;
@@ -454,7 +455,7 @@ let previewState='';
 $('export-progress').addEventListener('click',()=>{
   let url;
   try{
-    const snapshotStorage={getItem:key=>key===PROGRESS_KEY?JSON.stringify(histories.photo):key===AUDIO_PROGRESS_KEY?JSON.stringify(histories.audio):localStorage.getItem(key)};
+    const snapshotStorage={getItem:key=>key===PROGRESS_KEY?JSON.stringify(currentHistory('photo')):key===AUDIO_PROGRESS_KEY?JSON.stringify(currentHistory('audio')):localStorage.getItem(key)};
     const backup=createBackup(snapshotStorage,location.origin);
     const text=JSON.stringify(backup,null,2);
     if(new TextEncoder().encode(text).length>MAX_BACKUP_BYTES)throw Error(t("app:this_backup_exceeds_the_5_mb_import_limit_f9ef927e"));

@@ -4,5 +4,6 @@
   "methodNotAllowed": "Método no permitido.",
   "useSite": "Use los controles de cuenta de este sitio.",
   "busy": "El servicio de inicio de sesión está ocupado. Inténtelo de nuevo en un momento.",
-  "temporary": "El inicio de sesión no está disponible temporalmente. Inténtelo de nuevo; puede seguir practicando como visitante."
+  "temporary": "El inicio de sesión no está disponible temporalmente. Inténtelo de nuevo; puede seguir practicando como visitante.",
+  "accountChanged": "La cuenta con la que iniciaste sesión cambió. Revisa tu cuenta e intenta de nuevo."
 }

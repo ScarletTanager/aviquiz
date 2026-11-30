@@ -1029,3 +1029,45 @@ a data-read incident is not authorization to restore user/account databases.
 
 Do not run automated invitation, account creation, credential renewal or destructive
 “repair” actions as smoke tests. AWS account operations retain per-action approval.
+
+
+## Diagnose sign-in differences between tabs
+
+First confirm the live release and inspect its public `/auth-config.mjs`.
+`sessionMode: "server"` identifies the shared-cookie flow. A deployment with that
+mode absent still runs the legacy sessionStorage implementation and will show
+per-tab login state; fix through the documented staging activation/promotion, not
+by copying credentials into localStorage. Reload legacy tabs after activation.
+
+Shared sign-in is scoped to the same origin and browser profile. Separate staging
+and production hostnames, private windows and different profiles do not share a
+login. Do not change cookie Domain or weaken Secure/HttpOnly flags to bridge them.
+
+- Compare `/api/session` response status/authenticated flag and request references;
+  do not capture or paste cookie values, tokens, complete callback URLs or profiles.
+  An expired/revoked session returns guest status. A 503 is temporary and preserves
+  pending results and last-known identity for retry.
+- Status GET responses intentionally never set/delete the authentication cookie.
+  A delayed old check must not overwrite another tab's newer login or sign-out.
+  Only explicit callback/logout responses mutate that cookie. Its absolute
+  lifetime remains unchanged by checks or rotation.
+- Tabs exchange noncredential change notices through BroadcastChannel and, if
+  needed, a temporary localStorage event. That key contains only a random notice,
+  is removed immediately and is unrelated to statistics consent or persistence.
+  When either mechanism is blocked, focus/visibility/reload and periodic checks
+  still consult the server. A received notice itself never establishes identity.
+- Reconciliation uses 15-second network deadlines and drops stale responses.
+  Browsers supporting AbortSignal.any also cancel superseded checks promptly.
+  A 409 with `X-AviQuiz-Account-Changed: true` is a stale-account guard, not an
+  authorization grant or a reason to reset a password; allow the client to recheck.
+- Confirmed account changes clear historical displays before new history loads.
+  Pending contributions retain their original owner; a quiz begun under another
+  identity is not silently transferred. This is deliberate isolation, not an
+  invitation to delete/import statistics or account rows as a repair.
+
+For reproduction without live accounts, use the local browser fixture described
+in DEPLOYMENT.md. Its fake-provider tests verify actual Secure/HttpOnly cookie
+sharing, live tab updates, restart restoration, fallback notifications and guest
+quiz preservation in English/Spanish. Actual Cognito renewal/callback acceptance
+still needs the approved staging test. Do not diagnose AWS settings from a local
+fixture or run an AWS lookup without the required per-action approval.

@@ -376,3 +376,28 @@ A read-only standalone `server/diagnose-serving.mjs` probes a deployed object ha
 under existing protected runtime configuration. See `docs/error-codes.md` and the
 code-based RUNBOOK procedures for diagnosis, correction and verification. Abrupt
 platform termination still requires host/runtime outcome and resource evidence.
+
+## Browser-wide session consistency
+
+With server sessions enabled, all tabs for one origin/browser profile use the same
+HttpOnly cookie. `dist/account-notifications.mjs` sends only versioned random change
+notices through BroadcastChannel and an ephemeral storage-event fallback; messages
+contain no tokens, subject IDs, email or permissions. Every recipient rechecks the
+server. Startup, reload, focus, visibility, reconnect and periodic checks also
+restore current state when channels are unavailable. Staging and production origins
+and separate browser/private profiles remain independent.
+
+`dist/server-session-client.mjs` coalesces checks, invalidates/cancels stale work and
+uses bounded network deadlines. Permissions come from a fresh account read; routine
+checks do not repeatedly enroll existing users. Noncredential expected-subject
+headers reject accidental requests from a stale account view; they never authorize
+an operation. Application permissions remain server-side checks on every request.
+
+Only explicit sign-in/out changes the authentication cookie. Passive status
+responses cannot overwrite a newer login or resurrect a logged-out cookie, and
+polling does not extend the original absolute expiry. Confirmed identity changes
+clear displayed statistics and invalidate old reads; pending records retain owner
+bindings. A quiz spanning an account change is not reassigned to the next user.
+Transient failures preserve pending results and last-known identity for recovery.
+The legacy per-tab flow remains solely as the explicit disabled-feature rollback;
+rollout requires the persistent-session activation steps in DEPLOYMENT.md.

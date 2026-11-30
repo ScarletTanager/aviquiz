@@ -44,6 +44,8 @@ export async function api(request,env,{verifyIdentity}={}){
       try{const identity=await verifierForEnvironment(env)(request);verifyIdentity=async()=>identity;}
       catch{return json({error:t('worker-sessions:temporary')},503);}
     }
+    const expected=request.headers.get('x-aviquiz-account');
+    if(expected&&(await verifyIdentity(request))?.subject!==expected)return new Response(JSON.stringify({error:t('worker-sessions:accountChanged')}),{status:409,headers:{'content-type':'application/json','cache-control':'no-store','x-aviquiz-account-changed':'true'}});
   }
   if(path==='/api/statistics'||path.startsWith('/api/statistics/'))return statisticsApi(request,env,{verifyIdentity});
   if(['/api/geography/quiz','/api/geography/catalog','/api/geography/import'].includes(path))return seasonalApi(request,env);

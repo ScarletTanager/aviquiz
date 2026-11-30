@@ -66,9 +66,13 @@ export async function runSessionTests(db){
  response=await sessionApi(callback(),env,{...opts,validateId:async()=>({...newClaims(),nonce})});assert.equal(new URL(response.headers.get('location')).search,'?auth=complete');
  const cookie=response.headers.get('set-cookie');assert.match(cookie,/Max-Age=3153/);const id=cookie.split(';')[0].split('=')[1];
  assert.equal(calls.at(-1).body.get('code_verifier')?.length,43);
- response=await sessionApi(request(id),env,opts);const body=await response.text();assert.ok(body.includes('person@example.org'));assert.ok(!body.includes('refreshToken'));assert.ok(!body.includes('test-id'));
+ response=await sessionApi(request(id),env,opts);assert.equal(response.headers.get('set-cookie'),null);const body=await response.text();assert.ok(body.includes('person@example.org'));assert.ok(!body.includes('refreshToken'));assert.ok(!body.includes('test-id'));
  response=await sessionApi(callback(),env,opts);assert.equal(new URL(response.headers.get('location')).search,'?auth=failed');
+ response=await sessionApi(request(id,'/api/session/logout','POST',{'x-aviquiz-account':'a-stale-subject'}),env,opts);assert.equal(response.status,409);assert.equal(response.headers.get('x-aviquiz-account-changed'),'true');assert.equal(response.headers.get('set-cookie'),null);assert.ok(await sessionForRequest(request(id),env,opts));
+ response=await worker.fetch(request(id,'/api/account/enroll','POST',{'x-aviquiz-account':'a-stale-subject'}),env);assert.equal(response.status,409);assert.equal(response.headers.get('x-aviquiz-account-changed'),'true');
  response=await sessionApi(request(id,'/api/session/logout','POST'),env,opts);assert.equal(response.status,200);assert.equal(response.headers.getSetCookie().length,2);assert.equal(await sessionForRequest(request(id),env,opts),null);
+ response=await sessionApi(request(id),env,opts);assert.equal((await response.json()).authenticated,false);assert.equal(response.headers.get('set-cookie'),null);
+ response=await sessionApi(request(randomId()),env,opts);assert.equal((await response.json()).authenticated,false);assert.equal(response.headers.get('set-cookie'),null);
  assert.equal(await verifierForEnvironment(env)(new Request(env.PUBLIC_ORIGIN,{headers:{authorization:'Bearer not-accepted'}})),null);
  await db.prepare('DELETE FROM auth_login_transactions').run();await db.prepare('DELETE FROM auth_sessions').run();
  console.log('Session tests passed: encrypted storage, PKCE/browser binding/replay protection, renewal/rotation/concurrency, absolute expiry, transient recovery, logout races and revocation retries ('+db.dialect+').');

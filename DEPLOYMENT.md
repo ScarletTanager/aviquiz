@@ -966,3 +966,47 @@ Verify staged request IDs, start/completion events, code/readable-message pairs,
 localized references and selection-preserving retry controls. Follow the new
 RUNBOOK procedure as an operator before closing TD-001; retain the tested commit
 and sanitized verification receipt for production approval.
+
+
+## Cross-tab sign-in acceptance (TD-002)
+
+The implementation is committed on dev; deployment alone does not switch off the
+legacy per-tab flow. Use the persistent-session activation procedure above:
+migration 0005, runtime grants, the already prepared **environment-specific** key
+ring, `AUTH_SESSION_ENABLED=true`, correct origin and maintenance schedule. No new
+AWS key, IAM user, app-client secret or additional Cognito setting is required by
+the cross-tab changes. Actual provider acceptance remains necessary; fake-provider
+tests do not verify the live account configuration.
+
+Activate in staging first. Reload existing tabs once so they load the new client.
+Old already-open legacy clients retain their previous JavaScript until reloaded.
+Confirm `/auth-config.mjs` says `sessionMode: "server"`, without exposing keys.
+Then verify in English and Spanish, using one origin and browser profile:
+
+1. Open anonymous tab A and start a guest quiz. Sign in in tab B: A updates without
+   losing its question/answers. Reload A: it remains signed in.
+2. Open a new tab C: it restores the same account without another password prompt.
+3. Close/reopen the browser: the persistent cookie restores the unexpired session.
+4. Sign out in B: A/C update to guest, and protected APIs deny further access.
+5. Switch to another account: invitation controls and statistics reflect that
+   account; stale expected-account operations return 409 and trigger rechecking.
+   Complete no real invitation as a smoke test.
+6. Verify an in-progress quiz is preserved, but its statistics are not assigned
+   to a different account after a switch. Existing pending records keep their
+   owner and are neither deleted nor reassigned.
+7. Check focus/reload recovery with notifications unavailable and recovery after
+   a temporary connection failure. Check renewal after token expiry and sign-out
+   while another tab is checking/renewing the session.
+
+Local automated coverage: `node test-session-client.mjs`, `node test-sessions.mjs`,
+`node test-statistics-client.mjs`, and the cross-provider database suite. For real
+browser cookies/DOM (Node 24, OpenSSL, and Python/Playwright with Chromium), run `scripts/test-session-browser.py` with the installed
+Playwright Python environment and `AVIQUIZ_NODE` pointing to Node 24. It starts only
+loopback HTTP/HTTPS fixtures, generates a temporary test certificate/key, and uses
+a local fake provider with ephemeral signing/encryption keys. Only this synthetic
+browser context trusts its self-signed localhost certificate; production TLS
+verification is unchanged. No screenshots, real credentials, external media, AWS
+account operations or live provider requests are involved.
+
+Record the tested commit and sanitized results. Obtain staging approval before
+production activation; preserve the existing source/tag promotion policy.

@@ -40,6 +40,11 @@ export class StatisticsStore{
   this.histories=this.account?replayHistory(this.records.filter(r=>r.owner===this.owner&&!r.stored).map(r=>r.event),this.server):replayHistory(this.records.filter(r=>r.owner==='guest').slice(-RECENT_QUIZ_LIMIT).map(r=>r.event));
   this.notify();
  }
+ invalidateAccount(){
+  // A confirmed identity change invalidates in-flight reads and immediately hides
+  // the prior account's history. Keep owner-bound pending contributions for retry.
+  this.generation++;this.account=false;this.owner='guest';this.server=emptyHistories();this.histories=emptyHistories();this.message='';this.notify();
+ }
  async refresh(){
   const generation=++this.generation;
   try{
@@ -133,7 +138,7 @@ export function statisticsControls({changed,request,storage:providedStorage}){
  });
  $('statistics-retry-sync').addEventListener('click',()=>store.refresh());
  window.addEventListener('online',()=>store.refresh());
- window.addEventListener('aviquiz-account-changed',()=>store.refresh());
+ window.addEventListener('aviquiz-account-changed',event=>{if(event.detail?.identityChanged)store.invalidateAccount();void store.refresh();});
  window.addEventListener('storage',event=>{if(event.key===STATISTICS_CONSENT_KEY){store.consent=event.newValue==='allow'?'allow':'decline';}if([RECENT_QUIZZES_KEY,STATISTICS_CONSENT_KEY].includes(event.key))store.notify(t("statistics-client:browser_history_changed_in_another_tab_refresh_this_pag_5591df42"));});
  store.notify();void store.refresh();return store;
 }
