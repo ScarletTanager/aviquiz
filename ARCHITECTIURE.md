@@ -420,3 +420,12 @@ runner/scheduled Worker performs bounded retention cleanup; deployment schedulin
 is required before activating the default-off METRICS_ENABLED setting. See
 [site metrics operations](docs/site-metrics.md) and
 [approved design](docs/design/site-metrics.md). Later metrics 3–8 are not implemented.
+
+Metrics retention scheduling: independent systemd timers on the DigitalOcean
+application droplet schedule production-local cleanup and staging HTTPS cleanup.
+The staging service uses systemd's private credential mount with a cleanup-only
+secret plus the existing private Sites service token; it has no human account or
+report privileges and cannot target another environment. No metrics data passes
+between databases. This introduces a shared scheduling dependency on the droplet:
+staging cleanup pauses during a droplet outage, with one catch-up run on restart.
+See DEPLOYMENT.md and RUNBOOK.md for service names and activation safeguards.

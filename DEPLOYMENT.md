@@ -1063,7 +1063,8 @@ metrics tables are included in account/personal-statistics snapshot transfers.
 3. Keep `METRICS_ENABLED=false` until scheduled cleanup and the new consent UI are
    verified. The code defaults to disabled when unset. Charts load only on the
    separate `/metrics` page; Chart.js is pinned, locally bundled and packaged with
-   the Worker. No analytics vendor account or new secret is required.
+   the Worker. No analytics vendor account is required. The remote cleanup path
+   described below uses a separate cleanup-only secret.
 4. Configure a minute-level maintenance job under the normal protected runtime:
    `node server/metrics-maintenance.mjs`. Use the existing service account,
    EnvironmentFile and WorkingDirectory as with session maintenance. The runner
@@ -1172,3 +1173,34 @@ Do not send synthetic adoption events. Production remains unchanged and its time
 is expected to report a skipped condition until its next approved app deployment.
 Timers run each minute, staggered by 20 seconds, with at most 5 seconds jitter;
 systemd prevents overlap of each service and catches up once after downtime.
+
+### Timer installation receipt - November 30, 2026
+
+Staging alpha.10 is saved version **66**, application source/tag
+`45ade86b513eaa289e9d632d083f0e1d3ec6865c`, archive SHA-256
+`edbfdc7af6fe39b37cf1e1c3ae6d6d9754ce95d32b7d6d381166d9a8f85030be`.
+Environment revision 5 installed the cleanup-only secret with collection disabled.
+The separately committed maintenance payload is
+`ba5e41ac9ab36db94c5b0e88ef16cfb6263b0d25`, installed under
+`/opt/aviquiz-maintenance/` on the production droplet. This includes the symlink
+entry-point and systemd private-credential mount fixes verified on the live host.
+It does not change the deployed application source or immutable alpha.10 tag.
+
+At **2026-11-30 21:47:18 UTC**, the staging service logged
+`metrics_cleanup_completed`, environment staging, deleted 0, Result success and
+ExecMainStatus 0. Both minute timers are enabled. Production's service has
+ConditionResult no because alpha.7 lacks the runner; its application symlink stays
+`/srv/aviquiz/releases/aviquiz-50164aca9ab18e7e`. No production schema, auth,
+collection setting or application release changed. Source credentials, protected
+JSON and runtime secrets are excluded from this receipt and Git.
+
+Activation completed with staging deployment
+`appgdep_6b0df33d6eb881918111666f56c7bc98` succeeded at
+**2026-11-30 22:05:57 UTC**, environment revision **6**. Staging-only
+METRICS_ENABLED is true. HTTP checks verified enabled config, alpha.10 notes,
+401 for guest dashboard/report and 403 for maintenance without its dedicated key.
+No synthetic analytics events were emitted. At **22:07:23 UTC**, an automatic
+staging timer run logged success with deleted 0; both timers were enabled/active,
+and production still reported its expected missing-runner condition. The protected
+staging configuration remains root-owned 0600. Consent is still required before
+client emission; dashboard time ranges exclude the current incomplete UTC day.
