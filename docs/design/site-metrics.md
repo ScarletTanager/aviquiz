@@ -267,3 +267,11 @@ Approved defaults: 12-month recognition; 120-day detailed/24-month aggregate
 retention; seven-day receipts/journeys; 24-hour delivery/unfinished window; fixed
 UTC ranges; small-group suppression; Chart.js with accessible tables. Essential
 adoption is the authorized first delivery milestone; metrics 3–8 remain later work.
+
+### Consent default update - November 30, 2026
+
+Sandy requested analytics preselected on the dialog. Apply that default only when
+there is no saved analytics choice; preserve existing allow/decline preferences.
+The user can uncheck it before saving. Collection still waits for the saved v2
+choice, and cancel on an initial prompt declines analytics. This changes the UI
+default, not the event schema or permissions, and does not reset earlier choices.

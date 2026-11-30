@@ -9,12 +9,12 @@ export function initializeStorageConsent(){
  const sync=()=>{
   const choice=read();let prior;try{prior=localStorage.getItem(STATISTICS_CONSENT_KEY);}catch{}
   if($('consent-statistics'))$('consent-statistics').checked=(choice?.statistics||prior)==='allow';
-  if($('consent-analytics'))$('consent-analytics').checked=choice?.analytics==='allow';
+  if($('consent-analytics'))$('consent-analytics').checked=choice?.analytics!=='decline';
  };
  const choose=(statistics,analytics)=>{
   const value={version:2,statistics,analytics};
   try{localStorage.setItem(STATISTICS_CONSENT_KEY,statistics);localStorage.setItem(SITE_CONSENT_KEY,JSON.stringify(value));if(statistics==='decline')localStorage.removeItem(RECENT_QUIZZES_KEY);}catch{}
-  dialog.close();window.dispatchEvent(new CustomEvent('aviquiz-statistics-consent',{detail:statistics}));window.dispatchEvent(new CustomEvent('aviquiz-site-consent',{detail:value}));
+  dialog.close();sync();window.dispatchEvent(new CustomEvent('aviquiz-statistics-consent',{detail:statistics}));window.dispatchEvent(new CustomEvent('aviquiz-site-consent',{detail:value}));
  };
  $('statistics-allow').addEventListener('click',()=>choose($('consent-statistics')?.checked?'allow':'decline',$('consent-analytics')?.checked?'allow':'decline'));
  $('statistics-decline').addEventListener('click',()=>choose('decline','decline'));

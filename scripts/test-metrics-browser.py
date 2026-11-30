@@ -37,7 +37,7 @@ with tempfile.TemporaryFile(mode='w+') as log:
     context.route('**/*',route);context.on('page',lambda pg:pg.on('pageerror',lambda e:errors.append(str(e))))
     page=context.new_page();page.set_default_timeout(20000)
     page.goto(site+'/explore',wait_until='domcontentloaded');page.locator('#statistics-consent').wait_for(state='visible')
-    assert page.locator('#consent-statistics').is_checked() and not page.locator('#consent-analytics').is_checked()
+    assert page.locator('#consent-statistics').is_checked() and page.locator('#consent-analytics').is_checked()
     assert not sent
     page.locator('#consent-statistics').uncheck();page.locator('#consent-analytics').check();page.locator('#statistics-allow').click()
     page.wait_for_function("localStorage.getItem('aviquiz:metrics-visitor:v1')!==null")

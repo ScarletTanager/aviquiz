@@ -36,7 +36,7 @@ Every rendered page includes the common first-visit consent dialog, including
 Explore, Review, Invite, release notes and the metrics shell. Version 2 requires
 an explicit new analytics choice, even if v1 personal-statistics consent existed.
 The old personal-statistics choice is preserved in its own checkbox; analytics
-starts unchecked. Save choices keeps them independent; Continue without either
+is preselected when no analytics choice exists (November 30 default update). A saved decline stays unchecked. Collection still waits for Save choices; merely displaying the dialog does not authorize tracking. Save choices keeps them independent; Continue without either
 explicitly declines both. Cancel on an existing v2 dialog preserves both choices;
 cancel on a new prompt preserves the old statistics choice and declines analytics.
 Signed-in account-history preferences remain independent.
