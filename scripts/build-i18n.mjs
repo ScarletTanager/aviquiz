@@ -24,17 +24,21 @@ for(const name of ['audio-areas','route-extra-data']){
  const text=await read('data/'+name+'.json');JSON.parse(text);
  await fs.writeFile(path.join(root,'dist',name+'.mjs'),'// Generated from data/'+name+'.json. These identities are not translated.\nexport default '+text.trim()+';\n');
 }
+const chart=await build({stdin:{contents:'export {Chart,LineController,LineElement,PointElement,BarController,BarElement,CategoryScale,LinearScale,Legend,Tooltip} from \"chart.js\";',resolveDir:root},bundle:true,format:'esm',platform:'browser',minify:true,write:false,target:'es2022'});
+await fs.writeFile(path.join(root,'dist/chart.mjs'),chart.outputFiles[0].text);
+await fs.copyFile(path.join(root,'node_modules/chart.js/LICENSE.md'),path.join(root,'dist/chart-LICENSE.txt'));
 const releaseManifest=JSON.parse(await read('data/releases.json'));
 const escapeAttribute=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 for(const name of (await fs.readdir(path.join(root,'pages'))).filter(n=>n.endsWith('.html'))){
  for(const language of languages){
  let source=(await read('pages/'+name)).replace('<html lang="en">','<html lang="'+language+'">');
  source=source.replace('<option value="'+language+'">','<option value="'+language+'" selected>');
- const activePage={'explore.html':'/explore','invite.html':'/invite'}[name];
+ const activePage={'explore.html':'/explore','invite.html':'/invite','metrics.html':'/metrics'}[name];
  let navigation=await read('pages/partials/main-navigation.html');
  if(activePage)navigation=navigation.replace('href="'+activePage+'"','href="'+activePage+'" aria-current="page"');
  source=source.replace('<!--main-navigation-->',navigation.trim());
  if(source.includes('<!--coverage-map-->'))source=source.replace('<!--coverage-map-->',(await read('pages/partials/coverage-map.html')).trim());
+ if(source.includes('<!--storage-consent-->'))source=source.replace('<!--storage-consent-->',(await read('pages/partials/storage-consent.html')).trim());
  const resources=bundles[language];
  const notes=releaseMarkup(releaseManifest,language,resources);
  source=source.replaceAll('<!--release-footer-->',notes.footer).replaceAll('<!--release-sections-->',notes.sections);

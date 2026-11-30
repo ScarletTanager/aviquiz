@@ -11,7 +11,7 @@ export async function initializeServerSignIn({button,status,win=window,doc=docum
  const current=version=>!closed&&!navigating&&!action&&version===generation;
  const notifications=accountNotifications(win,()=>refresh({invalidate:true}));
  function listen(target,event,listener){target.addEventListener(event,listener);listeners.push(()=>target.removeEventListener(event,listener));}
- function hideInvite(){if(invite())invite().hidden=true;}
+ function hideInvite(){if(invite())invite().hidden=true;const link=doc.getElementById('metrics-link');if(link){link.hidden=true;link.removeAttribute('href');link.setAttribute('aria-disabled','true');}}
  function render(){button.hidden=false;button.textContent=user?t('auth:sign_out_48f0d3d3'):t('auth:sign_in_bfd402b2');if(!user)hideInvite();}
  function setUser(next){
   const different=user?.sub!==next?.sub;user=next;publishSubject(user?.sub||null);
@@ -36,6 +36,7 @@ export async function initializeServerSignIn({button,status,win=window,doc=docum
   }
   if(value.kind!=='user')throw Error();
   if(invite())invite().hidden=!(value.administrator||value.permissions?.includes('users.invite'));
+  const metrics=doc.getElementById('metrics-link');if(metrics){const allowed=value.administrator||value.permissions?.includes('metrics.view');metrics.hidden=!allowed;if(allowed){metrics.setAttribute('href','/metrics');metrics.removeAttribute('aria-disabled');}else{metrics.removeAttribute('href');metrics.setAttribute('aria-disabled','true');}}
   const fingerprint=JSON.stringify([value.userId,value.administrator===true,[...(value.permissions||[])].sort()]);
   if(accountFingerprint!==fingerprint){accountFingerprint=fingerprint;changed(false);}
  }

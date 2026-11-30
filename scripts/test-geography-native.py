@@ -29,7 +29,7 @@ with sync_playwright() as p:
             calls = []
             failed = [False]
             context = browser.new_context(viewport=dict(width=1440, height=1000))
-            context.add_init_script("localStorage.setItem('aviquiz:statistics-consent:v1','decline')")
+            context.add_init_script("localStorage.setItem('aviquiz:statistics-consent:v1','decline');localStorage.setItem('aviquiz:site-consent:v2',JSON.stringify({version:2,statistics:'decline',analytics:'decline'}))")
 
             def respond(route):
                 url = urlparse(route.request.url)

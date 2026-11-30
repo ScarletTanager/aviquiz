@@ -14,6 +14,9 @@ export const ERRORS=Object.freeze({
  'AQ-CACHE-001':{message:'The persistent location cache could not be read.',retryable:false},
  'AQ-CACHE-002':{message:'Persistent location cache publication failed or could not be confirmed.',retryable:false},
  'AQ-CACHE-003':{message:'Persistent location cache capacity was reached; existing data was retained.',retryable:false},
+ 'AQ-METRICS-001':{message:'Product metrics collection failed; quiz use is unaffected.',retryable:false},
+ 'AQ-METRICS-002':{message:'Site metrics report could not be read.',retryable:false},
+ 'AQ-METRICS-003':{message:'Metrics retention cleanup failed; expired records remain pending.',retryable:false},
  'AQ-AUTH-001':{message:'Session maintenance failed; pending cleanup or provider revocations remain queued.',retryable:false},
  'AQ-DB-001':{message:'The application database operation failed.',retryable:false},
  'AQ-APP-001':{message:'An unexpected application error interrupted the request.',retryable:false},
@@ -24,7 +27,7 @@ export class AppFault extends Error{
 }
 const nativeCodes=new Set(['ECONNRESET','ECONNREFUSED','ETIMEDOUT','EAI_AGAIN','ENOTFOUND','EACCES','EPERM','ENOENT','ENOSPC','ERR_SQLITE_ERROR','SQLITE_BUSY','SQLITE_FULL','SQLITE_CORRUPT','08000','08001','08003','08006','08P01','53300','53400','57P01','57P02','57P03','28P01','42501','42P01']);
 const transientCodes=new Set(['ECONNRESET','ECONNREFUSED','ETIMEDOUT','EAI_AGAIN']);
-const frameFiles=['worker/geography-api.mjs','worker/seasonal-api.mjs','worker/serving-reader.mjs','worker/index.mjs','server/ebird-locations.mjs','server/location-cache.mjs','server/ebd-spaces.mjs','server/ebd-files.mjs','server/http.mjs','shared/diagnostics.mjs','dist/server/index.js'];
+const frameFiles=['worker/metrics.mjs','worker/metrics-maintenance.mjs','worker/geography-api.mjs','worker/seasonal-api.mjs','worker/serving-reader.mjs','worker/index.mjs','server/ebird-locations.mjs','server/location-cache.mjs','server/ebd-spaces.mjs','server/ebd-files.mjs','server/http.mjs','shared/diagnostics.mjs','dist/server/index.js'];
 function safeFrames(error){
  if(typeof error.stack!=='string')return [];const frames=[];
  for(const line of error.stack.slice(0,10000).split('\n').slice(1))for(const module of frameFiles){const at=line.lastIndexOf('/'+module+':');if(at<0)continue;const match=/^([0-9]{1,7}):([0-9]{1,7})\)?$/.exec(line.slice(at+module.length+2).trim());if(match){frames.push({module,line:Number(match[1]),column:Number(match[2])});break;}}return frames.slice(0,4);

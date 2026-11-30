@@ -1045,3 +1045,53 @@ Renewal after real provider access-token expiry and longer browser-restart testi
 remain acceptance checks. Receipts and sanitized HTTP checks are retained outside
 Git in `outputs/releases/alpha08-staging-20261130/`. Production promotion still
 requires explicit approval; do not treat the sign-in report as that approval.
+
+## Essential adoption metrics (dev, not yet deployed)
+
+See [docs/site-metrics.md](docs/site-metrics.md) and the approved design. Preserve
+separate staging/production databases and consent/recognition by hostname. No
+metrics tables are included in account/personal-statistics snapshot transfers.
+
+1. Apply additive migration **0006_site_metrics** using the normal environment's
+   migration workflow. SQLite rebuilds the constrained app_grants table while
+   preserving every existing grant; PostgreSQL extends its CHECK constraint.
+   Do not edit prior migrations. D1 receives the new journal entry with packaging.
+2. PostgreSQL schema owner applies `deploy/metrics-runtime-grants.sql` after the
+   migration, under the existing protected connection configuration. This grants
+   the runtime role table access, not a user permission. No additional human
+   metrics.view grants are to be made initially. Existing admins inherit access.
+3. Keep `METRICS_ENABLED=false` until scheduled cleanup and the new consent UI are
+   verified. The code defaults to disabled when unset. Charts load only on the
+   separate `/metrics` page; Chart.js is pinned, locally bundled and packaged with
+   the Worker. No analytics vendor account or new secret is required.
+4. Configure a minute-level maintenance job under the normal protected runtime:
+   `node server/metrics-maintenance.mjs`. Use the existing service account,
+   EnvironmentFile and WorkingDirectory as with session maintenance. The runner
+   uses only the database configuration and prints no identifiers. Install the
+   script/grants from the release. Keep cleanup running when collection is disabled.
+   On Sites, the Worker scheduled handler includes metrics cleanup. A deployment
+   must supply a supported native cron trigger or an approved equivalent before
+   enabling collection. The current connector has no native cron setting: do not
+   imply that exporting a handler or opportunistic traffic cleanup creates one.
+5. After the schedule, grants and migrated tables are verified, set only that
+   target's `METRICS_ENABLED=true` in its protected runtime config and deploy/restart
+   through the normal workflow. Do not change the auth/provider configuration.
+   `/api/metrics/config` reports activation without identifiers or secrets.
+6. Exercise new-visitor and returning-v1 consent on a direct `/explore` or `/review`
+   entry; previous statistics consent must not authorize tracking. Check all four
+   consent combinations, browser restrictions and cross-tab opt-out. Do not generate
+   fake production events. Metrics begin from actual activation; old personal quiz
+   histories are never scanned or backfilled.
+7. Verify the admin dashboard and ordinary/guest denial, direct API/page URLs,
+   7/30/90 complete-UTC-day boundaries, exact period distincts and accessible tables.
+   Today's activity is intentionally absent until the next complete UTC day.
+   Collection failure must not block quizzes or personal statistics.
+8. Verify maintenance receipts and table retention through authorized operational
+   access. Record the first real collection date and tested source/environment.
+   Collection rollback is `METRICS_ENABLED=false`; preserve tables/grants and keep
+   cleanup scheduled. Previously collected aggregates remain; do not roll back an
+   applied schema migration or copy staging analytics into production.
+
+The current milestone implements metrics 1–2 only. Retention/cohort, funnel,
+completion-rate, frequency, failure/recovery and geography-demand views are later
+milestones. They are not available merely because short-lived quiz context exists.

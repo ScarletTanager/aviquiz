@@ -1,6 +1,6 @@
-# Site metrics: proposed MVP design
+# Site metrics: approved MVP design
 
-Status: proposal for Sandy's review; not implemented or deployed.
+Status: approved November 30, 2026; Essential adoption implemented on dev. Not deployed.
 Updated: November 30, 2026.
 
 ## Approved direction and scope
@@ -107,7 +107,7 @@ Chart.js supports direct JavaScript integration and the chart types needed here:
 https://www.chartjs.org/docs/latest/
 Its canvas output needs explicit accessible alternatives:
 https://www.chartjs.org/docs/latest/general/accessibility.html
-The library is a proposal, not a dependency added by this document.
+Chart.js was approved; it is bundled only for the metrics page.
 
 ## Emission, collection and display boundaries
 
@@ -162,7 +162,7 @@ Reference: https://opentelemetry.io/docs/concepts/signals/
 
 ## Identity, privacy and minimum retained facts
 
-Proposal for review, not an activated tracking policy:
+Approved policy; activation follows the normal staging/production workflow:
 
 - First-party random analytics visitor identifier, separate from account identity,
   authentication cookies and personal-statistics keys. No account/email/IP-derived
@@ -179,8 +179,7 @@ Proposal for review, not an activated tracking policy:
   not extrapolated estimates for people who declined.
 - Proposed identifier lifetime: 12 months. Proposed detailed presence/frequency
   retention: 120 days, enough for 90-day reports and the described weekly cohorts.
-  Retain unidentifiable daily aggregate totals for 24 months. These durations need
-  owner approval before implementation. A reset/new browser is first observed
+  Retain unidentifiable daily aggregate totals for 24 months. These durations were approved November 30, 2026. A reset/new browser is first observed
   again, not a reliable first-ever user.
 - Maintain daily global visitor/practitioner membership and the minimum per-day
   visits/quiz counts needed for frequency/cohorts. Do not add visitor+geography,
@@ -194,14 +193,14 @@ Proposal for review, not an activated tracking policy:
 - Distinct counts for an exact old date range cannot be reconstructed by adding
   old daily aggregates. Disable unavailable reports instead of substituting a
   misleading sum. Reports never extend before observed collection began.
-- Hide fine-grained breakdowns with fewer than a proposed five distinct profiles,
+- Hide fine-grained breakdowns with fewer than a five distinct profiles,
   and protect complementary cells/parent totals so subtraction cannot expose them.
   Suppress incompatible fine-grained rollups or coarsen categories, not only a lone
   cell. Do not retain visitor+place histories merely to enforce suppression: use
   short-lived per-category distinct sketches or coarsen to national totals until
   a reviewed privacy-safe threshold mechanism is available. At today's small
   audience, the overall adoption cards can still be useful while detailed geography
-  tables are intentionally sparse. Threshold five is a review proposal, not a
+  tables are intentionally sparse. Threshold five is an approved minimum, not a
   guarantee of anonymity.
 - Existing historical personal scores are not scanned or joined. Aggregate
   correctness/difficulty was accepted as a later candidate, but lies outside 1–8.
@@ -254,13 +253,17 @@ Before deployment, document grants, collection controls, retention cleanup,
 health/ingest diagnostic codes, recognizing data gaps and backup/restore behavior.
 Do not backfill adoption from test events or private historical quiz summaries.
 
-## Decisions to confirm before implementation
+## Approved decisions - November 30, 2026
 
-The user-approved metric scope and four dashboard/architecture requirements are
-settled. The following are proposed defaults needing review, not blockers to this
-written design: separate opt-in analytics consent; 12-month visitor recognition;
-120-day detailed and 24-month aggregate retention; 7-day dedup/journey state;
-24-hour delivery/unfinished window; fixed UTC reporting periods; threshold five
-with complementary suppression; Chart.js with accessible data tables. Whether
-metrics viewers beyond existing system admins should initially be granted access
-is a separate explicit authorization decision.
+Sandy approved all proposed defaults. The existing first-visit dialog must cover
+analytics on every rendered application route. Existing visitors must be reprompted
+for the additional consent; a prior statistics-storage choice is not analytics
+consent. Preserve that statistics choice during the upgrade. Both choices are
+independent, with details and later settings access. No analytics until an explicit
+allow choice for the new policy version. No delegated metrics.view grants are to
+be created initially; existing administrator implication is retained.
+
+Approved defaults: 12-month recognition; 120-day detailed/24-month aggregate
+retention; seven-day receipts/journeys; 24-hour delivery/unfinished window; fixed
+UTC ranges; small-group suppression; Chart.js with accessible tables. Essential
+adoption is the authorized first delivery milestone; metrics 3–8 remain later work.

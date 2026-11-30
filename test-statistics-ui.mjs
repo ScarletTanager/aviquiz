@@ -38,7 +38,7 @@ try{
  $('save-account-statistics').checked=true;await $('save-account-statistics').fire('change');await $('confirm-statistics-import').fire('click');
  assert.equal($('statistics-import-confirmation').open,false);assert.equal(values.has(PROGRESS_KEY),false);assert.equal(store.histories.photo.species.norcar.total,1);
  signedIn=false;await store.refresh();assert.equal($('account-statistics-controls').hidden,true);assert.match($('statistics-history-scope').textContent,/only to signed-in/);
- await $('statistics-browser-settings').fire('click');assert.equal($('statistics-consent').open,true);await $('statistics-allow').fire('click');assert.equal(values.get(STATISTICS_CONSENT_KEY),'allow');
+ await $('statistics-browser-settings').fire('click');assert.equal($('statistics-consent').open,true);$('consent-statistics').checked=true;await $('statistics-allow').fire('click');assert.equal(values.get(STATISTICS_CONSENT_KEY),'allow');
  for(const file of ['index.html','explore.html','invite.html','review.html']){const content=await fs.readFile('dist/'+file,'utf8');assert.ok(content.includes('id="statistics-consent"'));assert.ok(content.includes('/browser-storage-consent.mjs'));}
  console.log('Passed first-visit consent/details, settings helper, default-on account switch, login-only import, failed-import preservation, successful import, and guest visibility.');
 }finally{await db?.close();await fs.rm(root,{recursive:true,force:true});delete globalThis.document;delete globalThis.window;delete globalThis.localStorage;}

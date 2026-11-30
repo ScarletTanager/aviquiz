@@ -35,11 +35,12 @@ jobs:
           node test-auth.mjs
           node test-session-client.mjs
           node test-session-maintenance.mjs
+          node test-metrics-client.mjs
       - name: Build and verify English message bundles
         run: |
           npm run build:i18n
           npm run test:i18n
-          git diff --exit-code -- dist/releases.html dist/index.html dist/explore.html dist/invite.html dist/review.html dist/messages-en.mjs dist/messages-es-CO.mjs dist/*.es-CO.html dist/i18next.mjs dist/i18next-LICENSE.txt dist/audio-areas.mjs dist/route-extra-data.mjs dist/route-photo-references-data.mjs
+          git diff --exit-code -- dist/releases.html dist/index.html dist/explore.html dist/invite.html dist/review.html dist/messages-en.mjs dist/messages-es-CO.mjs dist/*.es-CO.html dist/i18next.mjs dist/i18next-LICENSE.txt dist/chart.mjs dist/chart-LICENSE.txt dist/audio-areas.mjs dist/route-extra-data.mjs dist/route-photo-references-data.mjs
       - name: Check selection, history, geography, and statistics
         run: |
           node test.mjs
@@ -57,6 +58,7 @@ jobs:
         run: |
           node scripts/build-worker.mjs
           node test-sessions.mjs
+          node test-metrics-api.mjs
           node test-review.mjs
           node test-review-permissions.mjs
           node test-http.mjs

@@ -20,7 +20,7 @@ if(build.status!==0)throw Error('Worker build failed; production artifact was no
 const digest=createHash('sha256');
 digest.update(source.commit);
 const files=['package.json','package-lock.json','shared/diagnostics.mjs','server/http.mjs','server/diagnose-serving.mjs','server/session-config.mjs','server/session-maintenance.mjs','server/invitation-provider.mjs','server/ebird-locations.mjs','server/location-cache.mjs','server/ebd-files.mjs','server/ebd-spaces.mjs','dist/server/index.js','dist/auth-config.mjs'];
-files.push('deploy/session-runtime-grants.sql','deploy/statistics-runtime-grants.sql','dist/i18n.mjs','dist/i18next.mjs','dist/i18next-LICENSE.txt','dist/messages-en.mjs','dist/messages-es-CO.mjs','dist/locale-preference.mjs');
+files.push('deploy/metrics-runtime-grants.sql','server/metrics-maintenance.mjs','deploy/session-runtime-grants.sql','deploy/statistics-runtime-grants.sql','dist/i18n.mjs','dist/i18next.mjs','dist/i18next-LICENSE.txt','dist/messages-en.mjs','dist/messages-es-CO.mjs','dist/locale-preference.mjs');
 for(const directory of ['drizzle','migrations/postgres'])for(const name of (await fs.readdir(path.join(root,directory))).sort())if(/^\d{4}_[a-z0-9_]+\.sql$/.test(name))files.push(directory+'/'+name);
 for(const name of (await fs.readdir(path.join(root,'server/database'))).sort())files.push('server/database/'+name);
 for(const file of files){digest.update(file);digest.update(await fs.readFile(path.join(root,file)));}

@@ -401,3 +401,22 @@ bindings. A quiz spanning an account change is not reassigned to the next user.
 Transient failures preserve pending results and last-known identity for recovery.
 The legacy per-tab flow remains solely as the explicit disabled-feature rollback;
 rollout requires the persistent-session activation steps in DEPLOYMENT.md.
+
+## Product adoption metrics (Essential adoption, dev)
+
+Product analytics is independent of account learning statistics and restricted
+request diagnostics. The first-party browser emitter in product-metrics.mjs uses
+versioned consent and random browser recognition, strips identity/answer details,
+and sends credential-free bounded batches. A replaceable server collector/sink
+projects replay-safe activity counters and distinct-presence facts through the
+shared RDBMS adapter. Reports compute exact within-period distinct unions, not
+sums of daily uniques. No account foreign key or raw event archive is introduced.
+
+`metrics.view` protects the separate `/metrics` page and aggregate report API;
+existing administrators inherit it. No additional grants are installed. Chart.js
+is bundled locally for simple charts, with an accessible table for every series.
+SQLite/D1 and PostgreSQL use additive migration 0006. The separate maintenance
+runner/scheduled Worker performs bounded retention cleanup; deployment scheduling
+is required before activating the default-off METRICS_ENABLED setting. See
+[site metrics operations](docs/site-metrics.md) and
+[approved design](docs/design/site-metrics.md). Later metrics 3–8 are not implemented.

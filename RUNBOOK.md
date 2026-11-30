@@ -1080,3 +1080,40 @@ background maintenance, at most once per minute per isolate and two revocation
 attempts per run. No traffic means no cleanup; sign-out still denies local access
 immediately. Leases and provider backoff protect overlapping runs. Investigate
 `AQ-AUTH-001` using docs/error-codes.md. Production uses the separate systemd timer.
+
+## Site metrics support
+
+The operator dashboard is `/metrics`, protected by metrics.view or existing
+system.admin. Personal `/statistics` is unrelated. Never request a user's analytics
+identifier or inspect individual analytics activity to diagnose their quiz score.
+Use normal restricted request diagnostics/account context for a reported error.
+
+- **No navigation link / 401 / 403:** verify sign-in, active app account and current
+  grants. No delegated viewers were seeded. Hidden links have no href. Do not grant
+  permission as a troubleshooting shortcut; use the normal audited grant procedure
+  only after explicit authorization.
+- **Empty/zero report:** selected ranges exclude today and show only consenting
+  observations since collection began. Check `/api/metrics/config`, target hostname,
+  UTC day boundaries and opt-in. Never fabricate production traffic or import
+  personal histories to fill gaps. Failed collection is not the same as zero use.
+- **AQ-METRICS-001:** validate migration 0006 and runtime grants, DB availability and
+  safe cause codes. Canonical event conflicts abort a batch; inspect the emitter
+  version and retry semantics without logging request bodies or identifiers.
+- **AQ-METRICS-002:** report dependency failure; the page preserves an unavailable
+  state instead of replacing it with successful zero data. Check migration/SELECT
+  access and the running release. The same reference appears in safe diagnostics.
+- **AQ-METRICS-003 / overdue cleanup:** fix the scheduled job and database DELETE
+  privileges; run `node server/metrics-maintenance.mjs` under the deployment's
+  protected runtime. It deletes in bounded portions; repeat on the normal schedule
+  until backlog clears. Activity cleanup does not provide an idle-time guarantee.
+- **Collection budget:** at 100,000 accepted receipts in a rolling day, ingestion
+  returns 429 and quizzes continue. Check actual traffic and configured edge rate
+  limits; do not delete receipts to defeat replay controls or reset the budget.
+- **Missing charts:** the HTML table and totals remain usable; check locally bundled
+  `/chart.mjs` and its release manifest, then refresh. Do not insert a third-party
+  CDN or analytics library as an emergency fallback.
+
+Retention: presence/frequency facts 120 days, receipts/quiz context seven days,
+aggregate daily totals 24 months. Backups remain private, environment-local and
+subject to their own retention. Account snapshot transfer deliberately excludes
+all metrics tables. Do not disable cleanup when disabling METRICS_ENABLED.

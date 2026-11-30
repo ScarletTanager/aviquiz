@@ -1,3 +1,6 @@
+export {maintainMetrics} from './metrics.mjs';
+import {metricsMaintenanceOnActivity} from './metrics-maintenance.mjs';
+import {metricsApi,metricsAccess,maintainMetrics} from './metrics.mjs';
 export {servingRelease} from './serving-reader.mjs';
 import releaseManifest from '../data/releases.json' with {type:'json'};
 import {AppFault,requestContext,failureResponse,diagnosticResponse,requestLifecycle,annotateLegacyFailure} from '../shared/diagnostics.mjs';
@@ -38,6 +41,7 @@ async function reviewAccess(request,env,db,verifyIdentity){
 }
 export async function api(request,env,{verifyIdentity}={}){
   const url=new URL(request.url),path=url.pathname;
+  if(['/api/metrics/config','/api/metrics/collect'].includes(path))return metricsApi(request,env);
   if(path==='/api/session'||path.startsWith('/api/session/'))return sessionApi(request,env);
   const publicRoute=['/api/geography/quiz','/api/geography/catalog','/api/geography/import','/api/nc/quiz','/api/nc/import'].includes(path)||path==='/api/geography'&&request.method==='GET'||path==='/api/annotations'&&request.method==='GET';
   if(sessionsEnabled(env)&&!publicRoute){
@@ -49,6 +53,7 @@ export async function api(request,env,{verifyIdentity}={}){
     const expected=request.headers.get('x-aviquiz-account');
     if(expected&&(await verifyIdentity(request))?.subject!==expected)return new Response(JSON.stringify({error:t('worker-sessions:accountChanged')}),{status:409,headers:{'content-type':'application/json','cache-control':'no-store','x-aviquiz-account-changed':'true'}});
   }
+  if(path==='/api/metrics/report')return metricsApi(request,env,{verifyIdentity});
   if(path==='/api/statistics'||path.startsWith('/api/statistics/'))return statisticsApi(request,env,{verifyIdentity});
   if(['/api/geography/quiz','/api/geography/catalog','/api/geography/import'].includes(path))return seasonalApi(request,env);
   if(path==='/api/nc/quiz'||path==='/api/nc/import')return ncApi(request,env);
@@ -120,13 +125,14 @@ export async function api(request,env,{verifyIdentity}={}){
   }
 }
 export default {
-  async scheduled(event,env,ctx){if(sessionsEnabled(env))ctx.waitUntil(maintainSessions(env));},
+  async scheduled(event,env,ctx){if(sessionsEnabled(env))ctx.waitUntil(maintainSessions(env));ctx.waitUntil(maintainMetrics(env));},
   async fetch(request,env,ctx){
     const context={...requestContext(env),release:releaseManifest.currentTag};
     const monitored=['/api/geography','/api/geography/quiz','/api/geography/catalog','/api/geography/refresh'].includes(new URL(request.url).pathname);let finalStatus=500;
     if(monitored)requestLifecycle('request_started',context);
     try{
       env={...env,REQUEST_DIAGNOSTICS:context};
+      if(new URL(request.url).pathname==='/api/metrics/collect')metricsMaintenanceOnActivity(env,ctx);
       if(sessionsEnabled(env)&&new URL(request.url).pathname.startsWith('/api/session'))maintainOnActivity(env,ctx);
       let response=await fetchRequest(request,env);
       response=await annotateLegacyFailure(response,context);
@@ -140,7 +146,9 @@ async function fetchRequest(request,env){
     if(sessionsEnabled(env)&&path==='/auth-config.mjs')return new Response('export const authConfig=Object.freeze('+JSON.stringify(publicServerAuthConfig(env))+');',{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-store'}});
     if(path.startsWith('/api/'))return localizeApiResponse(await api(request,env),language);
     if(!['GET','HEAD'].includes(request.method))return new Response(localizedServerText(t("worker-index:method_not_allowed_371b2688"),language),{status:405});
-    const name=(['/play','/play/'].includes(path)||['/quiz','/quiz/'].includes(path)&&url.searchParams.has('geo'))?'/play.html':path==='/releases'||path==='/releases/'?'/releases.html':path==='/explore'||path==='/explore/'?'/explore.html':path==='/invite'||path==='/invite/'?'/invite.html':['/auth/callback','/','/index.html','/quiz','/quiz/','/trips','/trips/','/routes','/routes/','/statistics','/statistics/'].includes(path)?'/index.html':path==='/review'||path==='/review/'?'/review.html':path;
-    const asset=ASSETS[language==='es-CO'&&['/index.html','/play.html','/explore.html','/invite.html','/review.html','/releases.html'].includes(name)?name.replace('.html','.es-CO.html'):name];if(!asset)return new Response(localizedServerText(t("worker-index:not_found_e3ebaa16"),language),{status:404});
-    return new Response(request.method==='HEAD'?null:asset.body,{headers:{'content-type':asset.type,'cache-control':'no-cache','content-language':language,'vary':'Cookie','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin'}});
+    let metricsPageStatus=200;
+    if(['/metrics','/metrics/','/metrics.html','/metrics.es-CO.html'].includes(path)){try{metricsPageStatus=await metricsAccess(request,env);}catch(cause){return failureResponse(new AppFault('AQ-METRICS-002',{cause}),requestContext(env),localizedServerText(t('metrics:reportFailed'),language),{operation:'metrics.page'});}}
+    const name=(['/play','/play/'].includes(path)||['/quiz','/quiz/'].includes(path)&&url.searchParams.has('geo'))?'/play.html':path==='/metrics'||path==='/metrics/'?'/metrics.html':path==='/releases'||path==='/releases/'?'/releases.html':path==='/explore'||path==='/explore/'?'/explore.html':path==='/invite'||path==='/invite/'?'/invite.html':['/auth/callback','/','/index.html','/quiz','/quiz/','/trips','/trips/','/routes','/routes/','/statistics','/statistics/'].includes(path)?'/index.html':path==='/review'||path==='/review/'?'/review.html':path;
+    const asset=ASSETS[language==='es-CO'&&['/index.html','/play.html','/explore.html','/invite.html','/review.html','/releases.html','/metrics.html'].includes(name)?name.replace('.html','.es-CO.html'):name];if(!asset)return new Response(localizedServerText(t("worker-index:not_found_e3ebaa16"),language),{status:404});
+    return new Response(request.method==='HEAD'?null:asset.body,{status:metricsPageStatus,headers:{'content-type':asset.type,'cache-control':['/metrics.html','/metrics.es-CO.html'].includes(name)?'no-store':'no-cache','content-language':language,'vary':'Cookie','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin'}});
 }

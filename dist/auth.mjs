@@ -28,7 +28,7 @@ async function initialize() {
   button.hidden = false;
   function render() {
     const signedIn = user && !user.expired;
-    if(!signedIn){const link=document.getElementById('invite-link');if(link)link.hidden=true;}
+    if(!signedIn){const metrics=document.getElementById('metrics-link');if(metrics){metrics.hidden=true;metrics.removeAttribute('href');metrics.setAttribute('aria-disabled','true');}const link=document.getElementById('invite-link');if(link)link.hidden=true;}
     button.textContent = signedIn ? t("auth:sign_out_48f0d3d3") : t("auth:sign_in_bfd402b2");
     if (signedIn) status.textContent = t("auth:signed_in_manage_quiz_history_storage_on_the_statistics_5c818826", {v0:(user.profile.email ? t("common:signedInAs",{email:user.profile.email}) : '')});
   }
@@ -50,6 +50,7 @@ async function initialize() {
       }
       if (account.kind !== 'user') throw Error(t("auth:account_registration_unavailable_f10f7bf3"));
       window.dispatchEvent(new Event('aviquiz-account-changed'));
+      const metrics=document.getElementById('metrics-link');if(metrics){const allowed=account.administrator||account.permissions?.includes('metrics.view');metrics.hidden=!allowed;if(allowed){metrics.setAttribute('href','/metrics');metrics.removeAttribute('aria-disabled');}}
       const inviteLink=document.getElementById('invite-link');
       if(inviteLink)inviteLink.hidden=!(account.administrator||account.permissions?.includes('users.invite'));
       status.textContent = t("auth:signed_in_manage_quiz_history_storage_on_the_statistics_60534a7a", {v0:(user.profile.email ? t("common:signedInAs",{email:user.profile.email}) : ''),v1:(account.administrator ? t("auth:aviquiz_administrator_379a2b43") : '')});

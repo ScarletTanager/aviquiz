@@ -1,0 +1,11 @@
+ALTER TABLE app_grants DROP CONSTRAINT app_grants_permission_check;
+ALTER TABLE app_grants ADD CONSTRAINT app_grants_permission_check CHECK(permission IN ('system.admin','users.invite','experiment.id-tips','annotations.read','annotations.edit','annotations.publish','metrics.view'));
+CREATE TABLE metrics_totals (day TEXT PRIMARY KEY NOT NULL, visits INTEGER NOT NULL DEFAULT 0, starts INTEGER NOT NULL DEFAULT 0, finishes INTEGER NOT NULL DEFAULT 0, completed INTEGER NOT NULL DEFAULT 0, questions INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE metrics_presence (visitor TEXT NOT NULL,day TEXT NOT NULL,visits INTEGER NOT NULL DEFAULT 0,starts INTEGER NOT NULL DEFAULT 0,questions INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(visitor,day));
+CREATE INDEX metrics_presence_day ON metrics_presence(day);
+CREATE TABLE metrics_visitors (visitor TEXT PRIMARY KEY NOT NULL,last_seen BIGINT NOT NULL);
+CREATE TABLE metrics_receipts (id TEXT PRIMARY KEY NOT NULL,fingerprint TEXT NOT NULL,processed INTEGER NOT NULL DEFAULT 0,expires_at BIGINT NOT NULL);
+CREATE INDEX metrics_receipts_expiry ON metrics_receipts(expires_at);
+CREATE TABLE metrics_quizzes (id TEXT PRIMARY KEY NOT NULL,visitor TEXT NOT NULL,started_day TEXT NOT NULL,length INTEGER NOT NULL,finished INTEGER NOT NULL DEFAULT 0,practiced INTEGER NOT NULL DEFAULT 0,expires_at BIGINT NOT NULL);
+CREATE INDEX metrics_quizzes_expiry ON metrics_quizzes(expires_at);
+CREATE TABLE metrics_questions (quiz TEXT NOT NULL REFERENCES metrics_quizzes(id) ON DELETE CASCADE,question INTEGER NOT NULL,PRIMARY KEY(quiz,question));

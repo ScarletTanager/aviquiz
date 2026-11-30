@@ -24,7 +24,7 @@ NODES = [
 BY_ID = {n['id']: n for n in NODES}
 
 def setup(context, language):
-    context.add_init_script("localStorage.setItem('aviquiz:statistics-consent:v1','decline')")
+    context.add_init_script("localStorage.setItem('aviquiz:statistics-consent:v1','decline');localStorage.setItem('aviquiz:site-consent:v2',JSON.stringify({version:2,statistics:'decline',analytics:'decline'}))")
     failures = {'photo': False, 'directory': False}
     def respond(route):
         url = urlparse(route.request.url)

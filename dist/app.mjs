@@ -1,3 +1,4 @@
+import {productMetrics} from './product-metrics.mjs';
 import {apiFailure} from './api-errors.mjs';
 import {calendarWindowLabel} from './geography-core.mjs';
 import {t,locale} from './i18n.mjs';
@@ -289,6 +290,7 @@ async function begin(settings=formSettings()){
   if(settings.pilotTips)$('session-label').textContent+=t("app:reviewed_photo_sampler_1168846b");
   if(settings.experimentalTips)$('session-label').textContent+=t("app:experimental_history_not_recorded_152f536a");
   if(settings.mode==='annotations')$('session-label').textContent=t("app:annotation_review_history_not_recorded_91776d22", {v0:(siteLabel),v1:(settings.family==='all'?t("app:all_families_01eee2b5"):settings.family)});
+  activeSettings.metrics=productMetrics?.startQuiz({length:queue.length,annotation:settings.mode==='annotations'});
   nextQuestion();
 }
 function credit(photo,{revealed=false,showSpecies=revealed}={}){
@@ -353,6 +355,7 @@ function finishAnswer(revealed=false){
   if(answered||!imageReady)return;
   const guess=$('answer').value.trim();if(!revealed&&!guess)return;
   answered=true;
+  productMetrics?.question(activeSettings.metrics,index+1);
   $('unavailable').hidden=true;
   $('retry-audio').disabled=true;
   const bird=queue[index],grade=revealed?{correct:false,fuzzy:false}:gradeAnswer(guess,bird,activeSettings.route?[...data.birds,...activeSettings.route.pool]:data.birds);
@@ -370,6 +373,7 @@ function finishAnswer(revealed=false){
 }
 function advance(){if(!answered||$('session').hidden)return;if(index+1<queue.length){index++;nextQuestion();}else finish();}
 function finish(){
+  productMetrics?.finish(activeSettings.metrics);
   showView('results');sessionToken++;
   const medium=activeSettings.medium;
   const progress=histories[medium];

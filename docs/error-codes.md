@@ -67,3 +67,24 @@ enforced. Check migration 0005, runtime table grants, configured encryption key
 ring, and provider connectivity. Do not delete pending rows or print keys/tokens.
 Correct the dependency, then rerun maintenance under its normal protected runtime.
 Sites activity cleanup resumes on session traffic; no idle cron is implied.
+
+### `AQ-METRICS-001`: Product metrics collection failed
+
+Quiz use is unaffected. Check migration 0006, metrics runtime grants and DB health.
+Use the request reference and safe cause code, not ingest bodies or visitor IDs.
+The collector's atomic receipt/projector transaction prevents double counts on
+transport retry. Conflicting reuse of an event ID intentionally aborts the batch;
+check the emitter's canonical IDs, not a user's answers. Do not weaken validation.
+
+### `AQ-METRICS-002`: Site metrics report unavailable
+
+Check database reachability, migration 0006 and SELECT grants. A 401/403 is an
+access decision, not this failure: verify the active account and metrics.view or
+existing system.admin grant through normal authorized support procedures. Do not
+grant access to make a failed health check pass. Preserve empty versus unavailable.
+
+### `AQ-METRICS-003`: Metrics cleanup failed
+
+Verify the scheduled maintenance job runs under its protected runtime, with DELETE
+on all metrics tables and migration 0006 installed. Rerun bounded maintenance until
+backlog is cleared. Do not print rows or copy metrics into account snapshots.

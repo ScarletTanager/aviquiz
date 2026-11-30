@@ -1,3 +1,4 @@
+import {metricsReport} from '../worker/metrics.mjs';
 import {statisticsApi} from '../worker/statistics-api.mjs';
 import {quizEvent} from '../dist/statistics-history.mjs';
 // Loopback-only browser fixture with an in-process fake OAuth provider. Never deployed.
@@ -20,12 +21,13 @@ const issuer='https://identity.fixture.test/pool',domain='https://login.fixture.
 const people={a:{sub:'fixture-person-a',email:'a@example.org'},b:{sub:'fixture-person-b',email:'b@example.org'}};let selected='a';const codes=new Map(),refreshes=new Map(),users={};
 for(const [name,p]of Object.entries(people))users[name]=await accountService(db).registerVerifiedUser({issuer,subject:p.sub,email:p.email,emailVerified:true});
 await db.prepare("INSERT INTO app_grants(user_id,permission) VALUES (?,'users.invite')").bind(users.a).run();
+if(process.argv.includes('--metrics'))await db.prepare("INSERT INTO app_grants(user_id,permission) VALUES (?,'system.admin')").bind(users.a).run();
 async function tokens(person,nonce){
  const refresh=randomBytes(32).toString('base64url');refreshes.set(refresh,person);
  const id=await new SignJWT({sub:person.sub,email:person.email,email_verified:true,token_use:'id',...(nonce?{nonce}:{})}).setIssuer(issuer).setAudience(client).setProtectedHeader({alg:'RS256',kid:'fixture'}).setIssuedAt().setExpirationTime('1h').sign(privateKey);
  return Response.json({id_token:id,access_token:randomBytes(32).toString('base64url'),refresh_token:refresh,expires_in:3600});
 }
-const env={...config,DB:db,DEPLOYMENT_TARGET:'standalone',PUBLIC_ORIGIN:'https://quiz.test',AUTH_ENABLED:'true',AUTH_SESSION_ENABLED:'true',AUTH_ISSUER:issuer,AUTH_DOMAIN:domain,AUTH_CLIENT_ID:client,AUTH_SESSION_KEYS:JSON.stringify({active:'fixture',keys:{fixture:randomBytes(32).toString('base64url')}}),AUTH_FETCH:async(url,options)=>{
+const env={...config,METRICS_ENABLED:process.argv.includes('--metrics')?'true':'false',DB:db,DEPLOYMENT_TARGET:'standalone',PUBLIC_ORIGIN:'https://quiz.test',AUTH_ENABLED:'true',AUTH_SESSION_ENABLED:'true',AUTH_ISSUER:issuer,AUTH_DOMAIN:domain,AUTH_CLIENT_ID:client,AUTH_SESSION_KEYS:JSON.stringify({active:'fixture',keys:{fixture:randomBytes(32).toString('base64url')}}),AUTH_FETCH:async(url,options)=>{
  if(url===issuer+'/.well-known/jwks.json')return Response.json({keys:[jwk]});
  const body=new URLSearchParams(options.body);
  if(url===domain+'/oauth2/revoke'){refreshes.delete(body.get('token'));return new Response('');}
@@ -42,6 +44,7 @@ let application;
 const handler=async(req,res)=>{
  try{
   const url=new URL(req.url,'http://127.0.0.1');
+  if(url.pathname==='/__fixture/metrics-summary'&&process.argv.includes('--metrics')){res.setHeader('content-type','application/json');res.end(JSON.stringify(await metricsReport(db,7,Date.now()+86400000)));return;}
   if(url.pathname==='/__fixture/person'){if(!people[url.searchParams.get('id')])throw Error();selected=url.searchParams.get('id');res.end('{}');return;}
   if(url.pathname==='/__fixture/authorize'){
    const code=randomBytes(24).toString('base64url');codes.set(code,{person:people[selected],nonce:url.searchParams.get('nonce'),challenge:url.searchParams.get('code_challenge')});

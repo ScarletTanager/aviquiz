@@ -1,0 +1,14 @@
+<dialog id="statistics-consent" class="statistics-dialog" aria-labelledby="statistics-consent-title">
+<h2 id="statistics-consent-title"><!--msg metrics:consentTitle--></h2>
+<p><!--msg metrics:consentIntro--></p><p class="field-help"><!--msg metrics:consentUpdate--></p>
+<label class="consent-option"><input id="consent-statistics" type="checkbox"><span><!--msg metrics:consentStatistics--></span></label>
+<label class="consent-option"><input id="consent-analytics" type="checkbox"><span><!--msg metrics:consentAnalytics--></span></label>
+<p><!--msg metrics:independent--></p>
+<div class="statistics-actions"><button id="statistics-allow" type="button"><!--msg metrics:saveChoices--></button><button id="statistics-decline" type="button" class="secondary-button"><!--msg metrics:declineBoth--></button><button id="statistics-storage-details" type="button" class="text-button"><!--msg metrics:details--></button></div>
+</dialog>
+<dialog id="statistics-details" class="statistics-dialog" aria-labelledby="statistics-details-title">
+<h2 id="statistics-details-title"><!--msg metrics:detailsTitle--></h2>
+<p><!--msg metrics:statisticsDetails--></p><p><!--msg metrics:analyticsDetails--></p><p><!--msg metrics:retentionDetails--></p><p><!--msg metrics:controlsDetails--></p><p><!--msg common:languagePreferenceDetails--></p>
+<form method="dialog"><button type="submit"><!--msg page-index:close_7d9eb7ac--></button></form>
+</dialog>
+<script type="module" src="/browser-storage-consent.mjs"></script>

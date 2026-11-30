@@ -5,7 +5,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 async function settle(){for(let i=0;i<12;i++)await tick();}
 function browser({broadcast=true,storage=true}={}){
  const registered=new Set(['a','b']);const tabs=[],channels=new Set(),writes=[],messages=[];let identity=null,outage=false,holdStatus=null,holdAccount=null;
- const people={a:{sub:'subject-a',email:'a@example.org',userId:'app-a',permissions:['users.invite']},b:{sub:'subject-b',email:'b@example.org',userId:'app-b',permissions:[]}};
+ const people={a:{sub:'subject-a',email:'a@example.org',userId:'app-a',permissions:['users.invite','metrics.view']},b:{sub:'subject-b',email:'b@example.org',userId:'app-b',permissions:[]}};
  class Channel{
   constructor(name){this.name=name;channels.add(this);}
   postMessage(value){messages.push(structuredClone(value));for(const peer of channels)if(peer!==this&&peer.name===this.name)queueMicrotask(()=>peer.onmessage?.({data:structuredClone(value)}));}
@@ -13,8 +13,8 @@ function browser({broadcast=true,storage=true}={}){
  }
  function emitStorage(sender,key,newValue){for(const tab of tabs)if(tab!==sender){const event=new Event('storage');Object.assign(event,{key,newValue});queueMicrotask(()=>tab.win.dispatchEvent(event));}}
  function start({callback=false,hold=false,accountHold=false}={}){
-  const win=new EventTarget(),doc=new EventTarget(),button=new EventTarget(),invite={hidden:true},status={textContent:''};doc.visibilityState='visible';doc.getElementById=()=>invite;
-  const tab={win,doc,button,invite,status,requests:[],subject:null,events:[],timer:null};tabs.push(tab);
+  const win=new EventTarget(),doc=new EventTarget(),button=new EventTarget(),invite={hidden:true},status={textContent:''};doc.visibilityState='visible';const metrics={hidden:true,attrs:{},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];}};doc.getElementById=id=>id==='metrics-link'?metrics:invite;
+  const tab={win,doc,button,invite,metrics,status,requests:[],subject:null,events:[],timer:null};tabs.push(tab);
   win.BroadcastChannel=broadcast?Channel:undefined;
   win.localStorage={setItem(key,value){if(!storage)throw Error('blocked');writes.push({key,value});emitStorage(tab,key,value);},removeItem(key){if(!storage)throw Error('blocked');emitStorage(tab,key,null);}};
   win.location={href:'https://quiz.example/'+(callback?'?auth=complete':''),assign:url=>{tab.assigned=url;}};

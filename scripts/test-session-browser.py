@@ -24,7 +24,7 @@ with tempfile.TemporaryFile(mode='w+') as log:
                 for fallback in [False,True]:
                     context=browser.new_context(ignore_https_errors=True)
                     context.add_cookies([dict(name='aviquiz-language',value=language,url=site)])
-                    context.add_init_script("if(location.origin==="+json.dumps(site)+"){localStorage.setItem('aviquiz:statistics-consent:v1','decline')}")
+                    context.add_init_script("if(location.origin==="+json.dumps(site)+"){localStorage.setItem('aviquiz:statistics-consent:v1','decline');localStorage.setItem('aviquiz:site-consent:v2',JSON.stringify({version:2,statistics:'decline',analytics:'decline'}))}")
                     if fallback:context.add_init_script('window.BroadcastChannel=undefined')
                     requests=[]
                     def route(request):
