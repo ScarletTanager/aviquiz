@@ -245,12 +245,13 @@ def aggregate(config):
         gc.collect()
         metrics['cross_region_conflicting_outings'] = db.execute('SELECT COUNT(*) FROM outings WHERE valid=0').fetchone()[0]
         db.execute('UPDATE events SET outing_id=(SELECT id FROM outings WHERE outings.outing=events.outing AND valid=1) WHERE eligible=1')
+        db.execute('CREATE TABLE quarantine (outing TEXT PRIMARY KEY, mismatched_rows INTEGER NOT NULL) WITHOUT ROWID')
         db.execute('CREATE TABLE detections (outing_id INTEGER NOT NULL,taxon TEXT NOT NULL,has_species INTEGER NOT NULL,PRIMARY KEY(outing_id,taxon)) WITHOUT ROWID')
         db.commit()
         metrics['eligible_independent_outings'] = db.execute('SELECT COUNT(*) FROM outings WHERE valid=1').fetchone()[0]
         @lru_cache(maxsize=131072)
         def event_lookup(event):
-            value=db.execute('SELECT id,day,county,locality,loc_type,eligible,outing_id,has_observation FROM events WHERE event=?',(event,)).fetchone()
+            value=db.execute('SELECT id,day,county,locality,loc_type,eligible,outing_id,has_observation,outing,country,state FROM events WHERE event=?',(event,)).fetchone()
             if value is not None and not value[7]:
                 db.execute('UPDATE events SET has_observation=1 WHERE id=?',(value[0],))
             return tuple(value) if value else None
@@ -264,8 +265,14 @@ def aggregate(config):
                 reason=None
                 if not event:
                     reason='missing_sampling_event'
-                elif (event[1],event[2],event[3],event[4]) != (row['OBSERVATION DATE'],row['COUNTY CODE'],row['LOCALITY ID'],row['LOCALITY TYPE']) or not in_scope(row,region):
-                    reason='conflicting_shared_outing:metadata_mismatch' if event[5] and event[6] is None else 'date_or_geography_mismatch'
+                elif not in_scope(row,region):
+                    reason='outside_partition'
+                elif (event[1],event[2],event[3],event[4],event[9],event[10]) != (row['OBSERVATION DATE'],row['COUNTY CODE'],row['LOCALITY ID'],row['LOCALITY TYPE'],row['COUNTRY CODE'],row['STATE CODE']):
+                    # Quarantine the whole shared outing, including any earlier or
+                    # later detections and effort. Do not guess which date/place wins.
+                    db.execute('INSERT INTO quarantine VALUES (?,1) ON CONFLICT(outing) DO UPDATE SET mismatched_rows=mismatched_rows+1',(event[8],))
+                    db.execute('INSERT INTO audit VALUES (?,?,?)',('observation',row['SAMPLING EVENT IDENTIFIER'],'quarantined_metadata_mismatch'))
+                    reason='quarantined_metadata_mismatch'
                 elif not event[5]:
                     reason='ineligible_submission'
                 elif event[6] is None:
@@ -288,7 +295,7 @@ def aggregate(config):
                             (event[6],mapping[key],int(row['CATEGORY']=='species')))
                         reason='accepted_species' if row['CATEGORY']=='species' else 'accepted_rollup:'+row['CATEGORY']
                 outcomes[reason]+=1
-                if reason in ('missing_sampling_event','date_or_geography_mismatch','conflicting_shared_outing:metadata_mismatch'):
+                if reason in ('missing_sampling_event','outside_partition'):
                     if outcomes[reason]<=100:
                         db.execute('INSERT INTO audit VALUES (?,?,?)',('observation',row['SAMPLING EVENT IDENTIFIER'],reason))
                 if metrics['observation_rows']%50000==0:
@@ -296,9 +303,26 @@ def aggregate(config):
         db.commit();event_lookup.cache_clear();gc.collect()
         if metrics['observation_rows']!=entry['rows']['observations']:
             raise ValueError('Observation count does not match manifest')
-        if outcomes['missing_sampling_event'] or outcomes['date_or_geography_mismatch']:
+        if outcomes['missing_sampling_event'] or outcomes['outside_partition']:
             (out/'reconciliation-failures.json').write_text(json.dumps(dict(outcomes),indent=2))
             raise ValueError('Observation/sampling reconciliation failed; private audit retained')
+        metrics['quarantined_outing_keys']=db.execute('SELECT COUNT(*) FROM quarantine').fetchone()[0]
+        metrics['quarantined_eligible_outings']=db.execute('SELECT COUNT(*) FROM outings WHERE valid=1 AND outing IN (SELECT outing FROM quarantine)').fetchone()[0]
+        metrics['quarantined_detection_pairs']=db.execute('SELECT COUNT(*) FROM detections WHERE outing_id IN (SELECT id FROM outings WHERE outing IN (SELECT outing FROM quarantine))').fetchone()[0]
+        db.execute('DELETE FROM detections WHERE outing_id IN (SELECT id FROM outings WHERE outing IN (SELECT outing FROM quarantine))')
+        db.execute('UPDATE outings SET valid=0 WHERE outing IN (SELECT outing FROM quarantine)')
+        db.execute('UPDATE events SET outing_id=NULL WHERE outing IN (SELECT outing FROM quarantine)')
+        db.commit()
+        metrics['eligible_independent_outings']=db.execute('SELECT COUNT(*) FROM outings WHERE valid=1').fetchone()[0]
+        quarantine_report={'policy':'whole-outing-metadata-quarantine-v1','mismatched_observation_rows':outcomes['quarantined_metadata_mismatch'],
+            'excluded_eligible_outings':metrics['quarantined_eligible_outings']}
+        # Stream private identifiers rather than growing a Python list for a large geography.
+        with (out/'quarantine.private.json').open('w') as stream:
+            stream.write(json.dumps(quarantine_report)[:-1]+', "outings": [')
+            separator=''
+            for row in db.execute('SELECT outing,mismatched_rows FROM quarantine ORDER BY outing'):
+                stream.write(separator+json.dumps(dict(row)));separator=',\n'
+            stream.write(']}\n')
         metrics['eligible_submissions_without_observation_rows']=db.execute('SELECT COUNT(*) FROM events WHERE eligible=1 AND has_observation=0').fetchone()[0]
         metrics['outings_without_approved_species_detections']=db.execute('SELECT COUNT(*) FROM outings o WHERE valid=1 AND NOT EXISTS (SELECT 1 FROM detections d WHERE d.outing_id=o.id)').fetchone()[0]
         metrics['independent_outing_species_pairs']=db.execute('SELECT COUNT(*) FROM detections').fetchone()[0]
@@ -325,7 +349,7 @@ def aggregate(config):
         aggregate_db=b.connection(candidate,config['max_file_bytes'],config['memory_bytes'])
         aggregate_db.executescript((ROOT/'schema/ebd-seasonal.sql').read_text())
         version='source-native:'+manifest['release']
-        policy='regional-daily-v1'
+        policy='regional-daily-v2'
         aggregate_db.execute('INSERT INTO ebd_release VALUES (?,?,?,?)',(manifest['release'],
             'eBird Basic Dataset '+manifest['release']+', Cornell Lab of Ornithology',version,policy))
         aggregate_db.executemany('INSERT INTO ebd_taxon VALUES (?,?,?,?)',((version,key,*value) for key,value in canonical.items()))
@@ -382,6 +406,8 @@ def aggregate(config):
             'taxonomy_policy':profile.get('taxonomy_policy','source-taxonomy-v1'),
             'daily_database_bytes':target.stat().st_size,'daily_database_sha256':p.checksum(target),
             'elapsed_seconds':time.monotonic()-started,'peak_rss_bytes':b.peak_rss(),
+            'quarantine_policy':'whole-outing-metadata-quarantine-v1',
+            'private_quarantine_report':'quarantine.private.json',
             'private_reconciliation_retained':True,'completed_years_for_reference':[2017,2025],
             'scope_note':'Daily facts retain all source years; partial 2026 is excluded from the reference cases.'}
         (out/'analysis-report.json').write_text(json.dumps(report,indent=2)+'\n')

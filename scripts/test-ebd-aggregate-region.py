@@ -24,7 +24,7 @@ class AggregateTests(unittest.TestCase):
     def tearDown(self):
         self.limits.stop();self.nice.stop();self.temp.cleanup()
 
-    def inputs(self, mismatch=False, quarantined_mismatch=False, valid_date_mismatch=False):
+    def inputs(self, mismatch=False, quarantined_mismatch=False, valid_date_mismatch=False, ineligible_shared_mismatch=False, geography_mismatch=False, outside=False):
         sampling=[]
         def event(code,group,day,loc='L651593',kind='H',county='US-NC-037',protocol='P21',state='US-NC'):
             row=dict.fromkeys(a.p.PROJECTION['sampling'],'')
@@ -51,6 +51,11 @@ class AggregateTests(unittest.TestCase):
         detection(s3,'T1',count='X');detection(s4,'T1');detection(s5,'T1');detection(s7,'T1')
         detection(s9,'T1');detection(s1,'T3',sci='Setophaga kirtlandii',common="Kirtland's Warbler")
         detection(s3,'T4','slash',sci='Avis test/other',common='Uncertain bird')
+        if ineligible_shared_mismatch:
+            s2['PROTOCOL CODE']='P20'
+            observations[2]['OBSERVATION DATE']='2017-09-28'
+        if geography_mismatch: observations[0]['COUNTY CODE']='US-NC-001'
+        if outside: observations[0]['STATE CODE']='US-VA'
         if mismatch: observations[0]['SAMPLING EVENT IDENTIFIER']='MISSING'
         if valid_date_mismatch:
             observations[0]['OBSERVATION DATE']='2017-09-28'
@@ -109,14 +114,43 @@ class AggregateTests(unittest.TestCase):
     def test_mismatch_in_already_quarantined_group_is_audited_not_counted(self):
         config=self.inputs(quarantined_mismatch=True);report=a.aggregate(config)
         self.assertEqual(report['status'],'aggregated')
-        self.assertEqual(report['observation_outcomes']['conflicting_shared_outing:metadata_mismatch'],1)
+        self.assertEqual(report['observation_outcomes']['quarantined_metadata_mismatch'],1)
         self.assertEqual(report['metrics']['eligible_independent_outings'],5)
         db=sqlite3.connect(Path(config['directory'])/'reconciliation.private.sqlite')
-        self.assertEqual(db.execute("SELECT COUNT(*) FROM audit WHERE reason='conflicting_shared_outing:metadata_mismatch'").fetchone()[0],1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM audit WHERE reason='quarantined_metadata_mismatch'").fetchone()[0],1)
         db.close()
 
-    def test_date_mismatch_in_usable_outing_still_blocks_promotion(self):
-        config=self.inputs(valid_date_mismatch=True)
+    def assert_shared_outing_quarantined(self,config):
+        report=a.aggregate(config)
+        self.assertEqual(report['processing_version'],'regional-daily-v2')
+        self.assertEqual(report['metrics']['eligible_independent_outings'],4)
+        self.assertEqual(report['metrics']['quarantined_eligible_outings'],1)
+        private=json.loads((Path(config['directory'])/'quarantine.private.json').read_text())
+        self.assertEqual(private['outings'],[{'outing':'g:G1','mismatched_rows':1}])
+        db=sqlite3.connect(Path(config['directory'])/'daily.sqlite')
+        # Both members of G1, every taxon and the effort denominator disappear.
+        self.assertEqual(db.execute("SELECT SUM(checklist_count) FROM ebd_effort_day WHERE place_id='US-NC'").fetchone()[0],4)
+        self.assertEqual(db.execute("SELECT SUM(checklist_count) FROM ebd_detection_day WHERE place_id='US-NC' AND taxon_key='T1'").fetchone()[0],2)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM ebd_detection_day WHERE taxon_key='T3'").fetchone()[0],0)
+        self.assertEqual(db.execute('SELECT COUNT(*) FROM ebd_invalid_detection').fetchone()[0],0)
+        db.close()
+        audit=sqlite3.connect(Path(config['directory'])/'reconciliation.private.sqlite')
+        self.assertEqual(audit.execute("SELECT COUNT(*) FROM detections d JOIN outings o ON o.id=d.outing_id WHERE o.outing='g:G1'").fetchone()[0],0)
+        audit.close()
+
+    def test_date_mismatch_excludes_entire_shared_outing_even_later_detections(self):
+        self.assert_shared_outing_quarantined(self.inputs(valid_date_mismatch=True))
+
+    def test_ineligible_member_mismatch_also_removes_earlier_shared_detections(self):
+        self.assert_shared_outing_quarantined(self.inputs(ineligible_shared_mismatch=True))
+
+    def test_in_scope_geography_conflict_is_quarantined(self):
+        config=self.inputs(geography_mismatch=True)
+        report=a.aggregate(config)
+        self.assertEqual(report['metrics']['quarantined_eligible_outings'],1)
+
+    def test_outside_partition_still_blocks_promotion(self):
+        config=self.inputs(outside=True)
         with self.assertRaisesRegex(ValueError,'reconciliation failed'):a.aggregate(config)
         self.assertFalse((Path(config['directory'])/'daily.sqlite').exists())
 

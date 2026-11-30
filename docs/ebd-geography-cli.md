@@ -74,6 +74,37 @@ jobs with completed stages. If validation fails because a file is incomplete,
 preserve the old job and run a new extraction in a new root; do not manually mark
 the failed extraction complete.
 
+### Quarantine observation/sampling metadata conflicts
+
+Aggregation policy `regional-daily-v2` quarantines the entire shared outing when
+an observation's date, country, state, county, locality ID or locality type differs
+from its matched sampling event. This includes conflicts on otherwise ineligible
+members of a shared checklist group. Both effort and **all** detections for that
+outing are excluded, regardless of observation row order. Dates/locations are
+never guessed or rewritten. Unrelated outings remain usable.
+
+The analysis report records the quarantine policy and counts; the stage's
+`quarantine.private.json` lists the affected outing keys and mismatch counts.
+The private reconciliation SQLite database retains the event audit. Keep these
+private files out of serving packages and public storage. Accepted observation
+outcome counts describe row classification before whole-outing quarantine;
+final detection/effort metrics describe the retained facts.
+
+Missing sampling events, out-of-partition observations, checksum failures and
+invalid taxonomy still stop processing. Quarantine is not a general validation
+bypass. Existing completed packages are unchanged until explicitly rebuilt.
+
+For Ecuador's recovered extraction followed by aggregation failure, resume with:
+
+```sh
+scripts/process-ebd --root ../../outputs/ebd_jobs_ec start EC --resume
+scripts/process-ebd --root ../../outputs/ebd_jobs_ec status EC
+```
+
+This reuses the verified recovered extracts, creates a new aggregation attempt,
+and then exports and enqueues missing photo coverage. It does not repeat recovery
+or extract the worldwide archive again. Old failure logs remain intact.
+
 ## 2. Convert an existing validated daily database instead
 
 This skips the expensive EBD extraction and aggregation. The report must match the database size, SHA-256, and geography. By default, years come from the database's actual effort range. Output must be a new directory.
