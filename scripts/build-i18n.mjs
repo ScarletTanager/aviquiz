@@ -34,6 +34,7 @@ for(const name of (await fs.readdir(path.join(root,'pages'))).filter(n=>n.endsWi
  let navigation=await read('pages/partials/main-navigation.html');
  if(activePage)navigation=navigation.replace('href="'+activePage+'"','href="'+activePage+'" aria-current="page"');
  source=source.replace('<!--main-navigation-->',navigation.trim());
+ if(source.includes('<!--coverage-map-->'))source=source.replace('<!--coverage-map-->',(await read('pages/partials/coverage-map.html')).trim());
  const resources=bundles[language];
  const notes=releaseMarkup(releaseManifest,language,resources);
  source=source.replaceAll('<!--release-footer-->',notes.footer).replaceAll('<!--release-sections-->',notes.sections);

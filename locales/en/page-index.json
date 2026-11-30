@@ -238,5 +238,20 @@
   "quizLoadingTitle": "Preparing your quiz",
   "quizLoadingStatus": "Loading the species and photos for your selected location and season…",
   "quizLoadingRetry": "Try again",
-  "quizLoadingBack": "Back to quiz builder"
+  "quizLoadingBack": "Back to quiz builder",
+  "coverageHeading": "Our coverage, and what comes next",
+  "coverageMapTitle": "AviQuiz coverage and expansion plans",
+  "coverageMapDescription": "World map. North Carolina and Colombia are available now. Ecuador, Brazil and Peru are coming soon. The rest of North America, Central America, the Caribbean and South America is planned for public beta. All countries worldwide are planned for general availability.",
+  "coverageMapCaption": "Availability is shown by country, except in the United States, where only North Carolina is currently supported.",
+  "coverageNorthCarolina": "North Carolina",
+  "coverageColombia": "Colombia",
+  "coverageAvailable": "Available now",
+  "coverageAvailablePlaces": "North Carolina, USA · Colombia",
+  "coverageSoon": "Coming soon",
+  "coverageSoonPlaces": "Ecuador · Brazil · Peru",
+  "coverageBeta": "Planned for public beta",
+  "coverageBetaPlaces": "The entire Western Hemisphere: North, Central and South America, including the Caribbean.",
+  "coverageGlobal": "At general availability (GA), AviQuiz will include coverage of all countries worldwide.",
+  "coverageAttribution": "Map outlines: Natural Earth (public domain)",
+  "coverageMapPan": "Coverage map. On smaller screens, scroll horizontally to explore the map."
 }
