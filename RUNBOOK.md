@@ -1185,7 +1185,11 @@ alpha.7 skips because its runner is absent; this is expected, not cleanup succes
 After promotion, require successful local receipts before production collection.
 Each invocation is bounded, so an expired backlog can take multiple minutes.
 
-For AQ-METRICS-003 or a failed staging oneshot, check network/DNS, staging deployment,
+For AQ-METRICS-003 or a failed staging oneshot, the safe `reason` and optional HTTP
+`status` distinguish credential-file permissions, configuration, denied HTTP or
+invalid responses. Source JSON must remain 0600. Systemd credential copies may
+be read-only 0440 inside the private credential mount; group/other writes and all
+other-user access are rejected by the runner. Check network/DNS, staging deployment,
 private service token validity, matching METRICS_MAINTENANCE_KEY, migration 0006 and
 DB access. A private gate redirect or non-JSON response is a failure; redirects are
 never followed. Never paste protected JSON, request headers or provider bodies

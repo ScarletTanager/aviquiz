@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp,symlink,rm} from 'node:fs/promises';
+import {mkdtemp,symlink,rm,writeFile,chmod} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -21,5 +21,7 @@ await assert.rejects(remoteCleanup(config,{fetcher:async()=>new Response('privat
 await assert.rejects(remoteCleanup(config,{fetcher:async()=>Response.json({cleaned:true,deleted:-1})}));
 // systemd invokes the runner through the versioned current symlink.
 const root=await mkdtemp(join(tmpdir(),'aviquiz-maintenance-'));
-try{await symlink(resolve('server/remote-metrics-maintenance.mjs'),join(root,'runner.mjs'));const child=spawnSync(process.execPath,[join(root,'runner.mjs')],{encoding:'utf8'});assert.equal(child.status,1);assert.match(child.stderr,/AQ-METRICS-003/);}finally{await rm(root,{recursive:true,force:true});}
+try{await symlink(resolve('server/remote-metrics-maintenance.mjs'),join(root,'runner.mjs'));const child=spawnSync(process.execPath,[join(root,'runner.mjs')],{encoding:'utf8'});assert.equal(child.status,1);assert.match(child.stderr,/AQ-METRICS-003/);
+ const configPath=join(root,'credential');await writeFile(configPath,'{}',{mode:0o440});const readOnly=spawnSync(process.execPath,[join(root,'runner.mjs'),configPath],{encoding:'utf8'});assert.equal(JSON.parse(readOnly.stderr).reason,'configuration');
+ await chmod(configPath,0o644);const publicFile=spawnSync(process.execPath,[join(root,'runner.mjs'),configPath],{encoding:'utf8'});assert.equal(JSON.parse(publicFile.stderr).reason,'file_permissions');}finally{await rm(root,{recursive:true,force:true});}
 console.log('Metrics maintenance authorization and remote runner checks passed.');
