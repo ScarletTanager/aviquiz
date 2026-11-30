@@ -896,8 +896,12 @@ and the OAuth token endpoint with refresh-token rotation.
    environment. On standalone, the command is
    `node server/session-maintenance.mjs`; use a systemd timer with the service's
    existing EnvironmentFile, user and working directory. Never source an untrusted
-   environment file in a shell. Sites exposes a `scheduled` Worker handler; arrange
-   an equivalent platform schedule before activation. The code deployment alone
+   environment file in a shell. Sites exposes a `scheduled` Worker handler. Where the hosting connector cannot
+   configure cron, set `AUTH_SESSION_ACTIVITY_MAINTENANCE=true`: session requests
+   schedule bounded background cleanup at most once per minute per isolate, with
+   at most two provider revocations per run. There is no idle timer; queued retries
+   resume with traffic. This is the staging fallback, not a guaranteed one-minute
+   schedule. Standalone production retains its systemd timer requirement. The code deployment alone
    does not create a timer or cron trigger. Maintenance retries up to 20 pending
    provider revocations and removes up to 100 expired rows of each kind per run.
 

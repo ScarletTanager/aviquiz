@@ -33,5 +33,9 @@
   "alpha06Interruptions": "El audio se pausa al salir de la página o dejarla en segundo plano y no se reanuda automáticamente. Tocar Siguiente varias veces no permite saltarse una pregunta sin responder ni registrar dos veces un cuestionario terminado.",
   "alpha07Intro": "Incluye todas las funciones y mejoras de v0.2.0-alpha.6, con una navegación por ubicaciones más confiable.",
   "alpha07Directories": "Mejoras al pasar de un departamento a sus puntos de observación, incluida la lista de Guaviare, Colombia.",
-  "alpha07Recovery": "Una solicitud interrumpida al cargar una ubicación o un cuestionario ya no deja las siguientes solicitudes esperando a que termine."
+  "alpha07Recovery": "Una solicitud interrumpida al cargar una ubicación o un cuestionario ya no deja las siguientes solicitudes esperando a que termine.",
+  "alpha08Intro": "Incluye todas las funciones y mejoras de v0.2.0-alpha.7, con sesiones más duraderas y un comportamiento más consistente de las cuentas.",
+  "alpha08Sessions": "Mantén la sesión iniciada hasta por un año, a menos que cierres sesión o esta sea revocada. Puedes seguir tomando cuestionarios sin una cuenta.",
+  "alpha08Tabs": "El inicio y cierre de sesión y los cambios de cuenta se comparten entre las pestañas del navegador, con medidas para mantener separados los permisos y las estadísticas de cada cuenta. Recarga las pestañas abiertas una vez después de esta actualización.",
+  "alpha08Errors": "Los mensajes de error más claros y los códigos de referencia ayudan a identificar y resolver problemas sin perder las selecciones del cuestionario."
 }

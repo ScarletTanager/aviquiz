@@ -1071,3 +1071,12 @@ sharing, live tab updates, restart restoration, fallback notifications and guest
 quiz preservation in English/Spanish. Actual Cognito renewal/callback acceptance
 still needs the approved staging test. Do not diagnose AWS settings from a local
 fixture or run an AWS lookup without the required per-action approval.
+
+### Activity-driven staging session cleanup
+
+When native cron is unavailable, staging uses
+`AUTH_SESSION_ACTIVITY_MAINTENANCE=true`. Session API traffic schedules bounded
+background maintenance, at most once per minute per isolate and two revocation
+attempts per run. No traffic means no cleanup; sign-out still denies local access
+immediately. Leases and provider backoff protect overlapping runs. Investigate
+`AQ-AUTH-001` using docs/error-codes.md. Production uses the separate systemd timer.

@@ -4,6 +4,8 @@ import {AppFault,requestContext,failureResponse,diagnosticResponse,requestLifecy
 import {sessionsEnabled,publicServerAuthConfig} from './session-config.mjs';
 import {sessionApi} from './session-api.mjs';
 import {maintainSessions} from './session-store.mjs';
+import {activityMaintenance} from './session-maintenance.mjs';
+const maintainOnActivity=activityMaintenance();
 export {maintainSessions};
 import {t} from '../dist/i18n.mjs';
 import {requestLocale} from '../dist/locale-preference.mjs';
@@ -119,12 +121,13 @@ export async function api(request,env,{verifyIdentity}={}){
 }
 export default {
   async scheduled(event,env,ctx){if(sessionsEnabled(env))ctx.waitUntil(maintainSessions(env));},
-  async fetch(request,env){
+  async fetch(request,env,ctx){
     const context={...requestContext(env),release:releaseManifest.currentTag};
     const monitored=['/api/geography','/api/geography/quiz','/api/geography/catalog','/api/geography/refresh'].includes(new URL(request.url).pathname);let finalStatus=500;
     if(monitored)requestLifecycle('request_started',context);
     try{
       env={...env,REQUEST_DIAGNOSTICS:context};
+      if(sessionsEnabled(env)&&new URL(request.url).pathname.startsWith('/api/session'))maintainOnActivity(env,ctx);
       let response=await fetchRequest(request,env);
       response=await annotateLegacyFailure(response,context);
       finalStatus=response.status;return diagnosticResponse(response,context);

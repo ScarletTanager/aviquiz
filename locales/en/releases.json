@@ -33,5 +33,9 @@
   "alpha06Interruptions": "Audio pauses when you leave or background the page and does not restart automatically. Repeated Next taps cannot advance an unanswered question or record a completed quiz twice.",
   "alpha07Intro": "Includes all features and improvements from v0.2.0-alpha.6, with more reliable location browsing.",
   "alpha07Directories": "Improved department-to-hotspot navigation, including the hotspot list for Guaviare, Colombia.",
-  "alpha07Recovery": "An interrupted location or quiz-loading request no longer leaves later requests waiting on its unfinished work."
+  "alpha07Recovery": "An interrupted location or quiz-loading request no longer leaves later requests waiting on its unfinished work.",
+  "alpha08Intro": "Includes all features and improvements from v0.2.0-alpha.7, with longer-lasting sign-in and more consistent account behavior.",
+  "alpha08Sessions": "Stay signed in for up to a year unless you sign out or your session is revoked. Guest quizzes remain available without an account.",
+  "alpha08Tabs": "Sign-in, sign-out and account changes are shared across browser tabs, with protections to keep account permissions and statistics separate. Reload existing tabs once after this update.",
+  "alpha08Errors": "Clearer error messages and reference codes help identify and resolve problems while preserving quiz selections."
 }

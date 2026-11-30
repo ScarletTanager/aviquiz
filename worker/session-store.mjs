@@ -84,7 +84,8 @@ export async function terminateSession(request,env,options={}){
  await attemptRevocation(env,idHash,options);
 }
 export async function maintainSessions(env,options={}){
- const now=clock(options),rows=(await q(env,'SELECT id_hash FROM auth_sessions WHERE revoked_at IS NOT NULL AND revocation_pending=1 AND revoke_after<=? AND lease_until<=? ORDER BY revoke_after LIMIT 20',now,now).all()).results;
+ const limit=options.maxRevocations===2?2:20;
+ const now=clock(options),rows=(await q(env,'SELECT id_hash FROM auth_sessions WHERE revoked_at IS NOT NULL AND revocation_pending=1 AND revoke_after<=? AND lease_until<=? ORDER BY revoke_after LIMIT ?',now,now,limit).all()).results;
  let revoked=0;for(const row of rows)revoked+=Number(await attemptRevocation(env,row.id_hash,options));
  await q(env,'DELETE FROM auth_login_transactions WHERE state_hash IN (SELECT state_hash FROM auth_login_transactions WHERE expires_at<=? LIMIT 100)',now).run();
  await q(env,'DELETE FROM auth_sessions WHERE id_hash IN (SELECT id_hash FROM auth_sessions WHERE expires_at<=? LIMIT 100)',now).run();

@@ -59,3 +59,11 @@ with the same request ID, duration and final status. A missing completion is a
 signal to consult the hosting platform; it does not by itself prove cancellation,
 CPU exhaustion, a hang or out-of-memory termination. Abrupt platform termination
 may prevent JavaScript from emitting any final error log.
+
+### `AQ-AUTH-001`: Session maintenance failed
+
+Pending cleanup/provider revocations remain queued; local sign-out is already
+enforced. Check migration 0005, runtime table grants, configured encryption key
+ring, and provider connectivity. Do not delete pending rows or print keys/tokens.
+Correct the dependency, then rerun maintenance under its normal protected runtime.
+Sites activity cleanup resumes on session traffic; no idle cron is implied.

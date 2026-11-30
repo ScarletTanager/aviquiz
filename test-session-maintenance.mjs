@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {activityMaintenance} from './worker/session-maintenance.mjs';
+let now=0,calls=0,resolve,logged=[];const tasks=[];
+const run=activityMaintenance({now:()=>now,run:async(env,options)=>{calls++;assert.equal(options.maxRevocations,2);await new Promise(r=>resolve=r);},report:(...args)=>logged.push(args)});
+const env={AUTH_SESSION_ACTIVITY_MAINTENANCE:'true'},ctx={waitUntil:p=>tasks.push(p)};
+assert.equal(run({},ctx),false);assert.equal(run(env),false);
+assert.equal(run(env,ctx),true);await Promise.resolve();assert.equal(calls,1);
+now=70000;assert.equal(run(env,ctx),false);resolve();await tasks[0];
+assert.equal(run(env,ctx),true);await Promise.resolve();resolve();await tasks[1];
+assert.equal(run(env,ctx),false);assert.equal(calls,2);
+const failure=activityMaintenance({run:async()=>{throw Error('private provider details');},report:e=>logged.push(e.appCode)});
+failure(env,ctx);await tasks[2];assert.equal(logged.at(-1),'AQ-AUTH-001');
+console.log('Passed bounded activity maintenance, coalescing, cooldown and sanitized failures.');

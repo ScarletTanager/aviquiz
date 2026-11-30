@@ -34,6 +34,7 @@ jobs:
           git diff --exit-code -- dist/oidc-client-ts.mjs dist/jwt-decode.mjs
           node test-auth.mjs
           node test-session-client.mjs
+          node test-session-maintenance.mjs
       - name: Build and verify English message bundles
         run: |
           npm run build:i18n

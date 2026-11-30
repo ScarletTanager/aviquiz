@@ -14,6 +14,7 @@ export const ERRORS=Object.freeze({
  'AQ-CACHE-001':{message:'The persistent location cache could not be read.',retryable:false},
  'AQ-CACHE-002':{message:'Persistent location cache publication failed or could not be confirmed.',retryable:false},
  'AQ-CACHE-003':{message:'Persistent location cache capacity was reached; existing data was retained.',retryable:false},
+ 'AQ-AUTH-001':{message:'Session maintenance failed; pending cleanup or provider revocations remain queued.',retryable:false},
  'AQ-DB-001':{message:'The application database operation failed.',retryable:false},
  'AQ-APP-001':{message:'An unexpected application error interrupted the request.',retryable:false},
  'AQ-APP-002':{message:'A handler returned a server failure without structured cause details.',retryable:false}
