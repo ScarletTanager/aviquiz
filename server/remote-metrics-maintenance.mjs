@@ -1,4 +1,4 @@
-import {readFile,stat} from 'node:fs/promises';
+import {readFile,stat,realpath} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 const ORIGIN='https://sandy-colombia-bird-quiz.scarlet-tanager.chatgpt.site';
 export async function remoteCleanup(config,{fetcher=fetch}={}){
@@ -9,7 +9,7 @@ export async function remoteCleanup(config,{fetcher=fetch}={}){
  const result=JSON.parse(body);if(result.cleaned!==true||!Number.isSafeInteger(result.deleted)||result.deleted<0)throw Error('response');
  return {event:'metrics_cleanup_completed',environment:'staging',deleted:result.deleted};
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+if(process.argv[1]&&import.meta.url===pathToFileURL(await realpath(process.argv[1])).href){
  try{
   const file=process.argv[2],info=await stat(file);
   if(!info.isFile()||(info.mode&0o077)!==0)throw Error('configuration');
