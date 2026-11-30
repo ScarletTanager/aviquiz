@@ -295,6 +295,9 @@ function credit(photo,{revealed=false,showSpecies=revealed}={}){
   const owner=photo.recordist||photo.photographer||photo.alt?.split(' - ').slice(1).join(' - ')||t("app:macaulay_library_contributor_93cfc04b");
   return t("app:cornell_lab_of_ornithology_macaulay_library_f3594420", {v0:(showSpecies?escapeHTML(queue[index].name)+' · ':''),v1:(escapeHTML(owner)),v2:(revealed?t("app:ml_ffa2a25d", {v0:(escapeHTML(photo.source)),v1:(escapeHTML(photo.id))}):'')});
 }
+function updateAnswerButton(){
+  $('check').disabled=answered||!imageReady||!$('answer').value.trim();
+}
 function loadPhoto(){
   const bird=queue[index],token=sessionToken;
   if($('photo-zoom').open)$('photo-zoom').close();
@@ -303,7 +306,7 @@ function loadPhoto(){
   $('question-image').hidden=true;$('image-loading').hidden=false;$('image-error').hidden=true;$('unavailable').hidden=true;
   $('check').disabled=true;$('reveal').disabled=true;
   const image=$('question-image');
-  image.onload=()=>{if(token!==sessionToken)return;imageReady=true;image.hidden=false;zoom.disabled=false;$('image-loading').hidden=true;$('check').disabled=false;$('reveal').disabled=false;if(activeSettings.mode==='annotations'){finishAnswer(true);$('answer-form').hidden=true;$('feedback').innerHTML=t("app:inspect_the_annotations_then_mark_this_photo_reviewed_o_86e1b164", {v0:(escapeHTML(bird.name))});toggleIdFeatures();}};
+  image.onload=()=>{if(token!==sessionToken)return;imageReady=true;image.hidden=false;zoom.disabled=false;$('image-loading').hidden=true;updateAnswerButton();$('reveal').disabled=answered;if(activeSettings.mode==='annotations'){finishAnswer(true);$('answer-form').hidden=true;$('feedback').innerHTML=t("app:inspect_the_annotations_then_mark_this_photo_reviewed_o_86e1b164", {v0:(escapeHTML(bird.name))});toggleIdFeatures();}};
   image.onerror=()=>{if(token!==sessionToken)return;if(photoTry+1<bird.photos.length){photoTry++;loadPhoto();return;}$('image-loading').hidden=true;$('image-error').hidden=false;$('unavailable').hidden=false;};
   image.alt=t("app:bird_to_identify_07ba48c2");image.src=currentPhoto.url;
   $('photo-credit').innerHTML=credit(currentPhoto);
@@ -324,7 +327,7 @@ function loadAudio(){
   const player=$('question-audio'),valid=()=>token===sessionToken&&load===mediaLoadToken;
   player.setAttribute('aria-label',t("app:bird_vocalization_to_identify_638f9aa1"));
   player.oncanplay=()=>{if(!valid())return;clearTimeout(audioTimer);$('audio-loading').hidden=false;$('audio-loading').textContent=t("app:press_play_then_enter_your_identification_you_can_repla_4226c01f");$('audio-error').hidden=true;};
-  player.onplaying=()=>{if(!valid())return;if(document.visibilityState==='hidden'){player.pause();return;}clearTimeout(audioTimer);imageReady=true;$('audio-loading').textContent=t("app:listen_again_whenever_you_like_enter_the_common_or_scie_1f20ebf9");$('check').disabled=answered;$('reveal').disabled=answered;};
+  player.onplaying=()=>{if(!valid())return;if(document.visibilityState==='hidden'){player.pause();return;}clearTimeout(audioTimer);imageReady=true;$('audio-loading').textContent=t("app:listen_again_whenever_you_like_enter_the_common_or_scie_1f20ebf9");updateAnswerButton();$('reveal').disabled=answered;};
   player.onerror=()=>{if(!valid())return;clearTimeout(audioTimer);if(answered){$('audio-error').hidden=false;return;}if(photoTry+1<photoOrder.length){photoTry++;loadAudio();return;}$('audio-loading').hidden=true;$('audio-error').hidden=false;$('unavailable').hidden=false;};
   player.src=currentPhoto.url;player.load();
   audioTimer=setTimeout(()=>{if(!valid()||imageReady||answered)return;$('audio-error').hidden=false;$('unavailable').hidden=false;$('audio-loading').textContent=t("app:the_recording_is_taking_longer_than_expected_you_can_re_7946df1c");},15000);
@@ -340,7 +343,7 @@ function nextQuestion(){
   $('retry-audio').textContent=photoOrder.length>1?t("app:try_another_recording_4d8188fe"):t("app:retry_recording_1629b5d2");
   $('unavailable').textContent=audio?t("app:skip_unclear_unavailable_recording_unscored_2dc7ecf8"):t("app:continue_without_scoring_this_question_7cda000a");
   $('question-number').textContent=t("app:question_921a2537", {v0:(index+1),v1:(queue.length)});$('progress').style.width=`${index/queue.length*100}%`;$('score').textContent=t("common:correctCount",{count:answers.filter(a=>a.correct).length});
-  $('answer').value='';$('answer').disabled=false;$('answer-form').hidden=false;$('reveal').hidden=false;$('next').hidden=true;$('feedback').innerHTML='';$('question-status').textContent=audio?t("app:vocalization_identification_255ce887"):t("app:photo_identification_1660a9d4");
+  $('answer').value='';$('answer').disabled=false;$('check').disabled=true;$('answer-form').hidden=false;$('reveal').hidden=false;$('next').hidden=true;$('feedback').innerHTML='';$('question-status').textContent=audio?t("app:vocalization_identification_255ce887"):t("app:photo_identification_1660a9d4");
   if(audio)loadAudio();else loadPhoto();
   if(prefersManualAnswerFocus()){
     $('answer').blur();$('question-number').focus({preventScroll:true});$('question-number').scrollIntoView({block:'start',behavior:'instant'});
@@ -421,6 +424,7 @@ $('mark-photo-reviewed').addEventListener('click',()=>{
 });
 $('all-species').addEventListener('change',updatePool);
 $('site').addEventListener('change',updatePool);$('family').addEventListener('change',updatePool);document.querySelectorAll('input[name="filter"]').forEach(el=>el.addEventListener('change',updatePool));$('count').addEventListener('input',()=>{if(data)updatePool();});
+$('answer').addEventListener('input',updateAnswerButton);
 $('answer-form').addEventListener('submit',e=>{e.preventDefault();finishAnswer();});$('reveal').addEventListener('click',()=>finishAnswer(true));
 $('next').addEventListener('click',advance);
 $('retry-audio').addEventListener('click',()=>{photoTry=(photoTry+1)%photoOrder.length;loadAudio();});

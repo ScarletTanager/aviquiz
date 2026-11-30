@@ -89,7 +89,11 @@ const lookup=()=>{const id=$('question-audio').src.match(/asset\/(\d+)/)[1];retu
 const first=lookup();assert.ok(first);assert.equal($('check').disabled,true);assert.ok(!$('audio-credit').innerHTML.includes(first.name));
 await $('reveal').fire('click');assert.equal(store.has(AUDIO_PROGRESS_KEY),false);
 $('question-audio').oncanplay();assert.equal($('check').disabled,true);
-$('question-audio').onplaying();assert.equal($('check').disabled,false);
+$('question-audio').onplaying();assert.equal($('check').disabled,true);
+$('answer').value='a';await $('answer').fire('input');assert.equal($('check').disabled,false);
+$('answer').value=' ';await $('answer').fire('input');assert.equal($('check').disabled,true);
+await $('answer-form').fire('submit');assert.equal($('next').hidden,true);
+$('answer').value='';await $('answer').fire('input');assert.equal($('check').disabled,true);
 await $('reveal').fire('click');
 assert.equal(store.has(AUDIO_PROGRESS_KEY),false);assert.equal(store.get(PROGRESS_KEY),visualInitial);
 assert.ok($('audio-credit').innerHTML.includes('Macaulay Library'));assert.ok($('audio-credit').innerHTML.includes('Location:'));assert.equal($('show-id-features').hidden,true);
@@ -108,7 +112,11 @@ assert.equal($('species-page').hidden,false);assert.match($('species-subtitle').
 // Visual practice enters the bounded recent-quiz cache; legacy keys remain untouched.
 $('medium').value='photo';await $('medium').fire('change');radio('mode','regular').checked=true;$('site').value='all';$('family').value='all';$('count').value='1';await $('settings').fire('submit');
 assert.equal($('photo-question').hidden,false);assert.equal($('audio-question').hidden,true);
-const photoId=$('question-image').src.match(/asset\/(\d+)/)[1],photoBird=data.birds.find(b=>b.photos.some(p=>p.id===photoId));$('question-image').onload();$('answer').value=photoBird.name;await $('answer-form').fire('submit');await $('next').fire('click');
+const photoId=$('question-image').src.match(/asset\/(\d+)/)[1],photoBird=data.birds.find(b=>b.photos.some(p=>p.id===photoId));$('question-image').onload();assert.equal($('check').disabled,true);
+$('answer').value='x';await $('answer').fire('input');assert.equal($('check').disabled,false);
+$('answer').value='';await $('answer').fire('input');assert.equal($('check').disabled,true);
+await $('answer-form').fire('submit');assert.equal($('next').hidden,true);
+$('answer').value=photoBird.name;await $('answer-form').fire('submit');await $('next').fire('click');
 assert.match($('result-summary').textContent,/visual practice · 100%/);assert.equal(store.get(AUDIO_PROGRESS_KEY),audioAfter);assert.equal(store.get(PROGRESS_KEY),visualInitial);assert.ok(recentHistory().photo.species[photoBird.id]);
 await $('new-quiz').fire('click');
 // The in-tab zoom uses the current photo and closes when the session is left.
@@ -515,7 +523,8 @@ await $('next').fire('click');assert.match($('question-number').textContent,/2 \
 await $('exit').fire('click');$('medium').value='audio';await $('medium').fire('change');$('count').value='1';await $('settings').fire('submit');
 const player=$('question-audio'),beforeAudioInterruption=JSON.stringify([...store]);
 document.visibilityState='hidden';player.onplaying();assert.equal(player.paused,true);assert.equal($('check').disabled,true);
-document.visibilityState='visible';player.onplaying();assert.equal($('check').disabled,false);
+document.visibilityState='visible';player.onplaying();assert.equal($('check').disabled,true);
+$('answer').value='x';await $('answer').fire('input');assert.equal($('check').disabled,false);
 for(const fn of windowEvents.pagehide)fn();assert.equal(player.paused,true);assert.equal(JSON.stringify([...store]),beforeAudioInterruption);
 await $('reveal').fire('click');await $('next').fire('click');const completed=JSON.stringify([...store]);await $('next').fire('click');assert.equal(JSON.stringify([...store]),completed);
 console.log('Passed touch question focus, unchanged history on background/foreground, replay gating, prevention of double advancement and duplicate completion.');
