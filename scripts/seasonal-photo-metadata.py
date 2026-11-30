@@ -66,10 +66,11 @@ def validate(payload,c):
   if quarter(date)!=which:raise ValueError('Observation date outside requested quarter; stale results rejected')
   owner=(r.get('photographer') or '').strip()
   if not owner:raise ValueError('Photographer credit required')
-  checklist=canonical(r.get('checklist'),'ebird.org',r'/checklist/S\d+')
+  checklist=canonical(r['checklist'],'ebird.org',r'/checklist/S\d+') if r.get('checklist') else None
   if ident in seen:continue
   seen.add(ident)
-  p=dict(id=ident,source=source,url=url,alt=r['name']+' - '+owner,photographer=owner,credit=r['name']+' © '+owner,observationDate=date,observationDateRaw=raw,observationDateSource='cornell-catalog-observation',quarter=which,metadataSource=query,checklist=checklist)
+  p=dict(id=ident,source=source,url=url,alt=r['name']+' - '+owner,photographer=owner,credit=r['name']+' © '+owner,observationDate=date,observationDateRaw=raw,observationDateSource='cornell-catalog-observation',quarter=which,metadataSource=query)
+  if checklist:p['checklist']=checklist
   p['catalogCommonName']=r['name'];p['catalogScientificName']=r['scientificName'];photos.append(p)
  return species,which,query,photos
 
@@ -79,7 +80,7 @@ def ingest(c,payload):
  # all valid observed candidates, but only two are needed for this MVP target.
  chosen=[];seen_checklists=set()
  for p in photos:
-  if p['checklist'] not in seen_checklists:chosen.append(p);seen_checklists.add(p['checklist'])
+  if p.get('checklist') and p['checklist'] not in seen_checklists:chosen.append(p);seen_checklists.add(p['checklist'])
  for p in photos:
   if p not in chosen:chosen.append(p)
  chosen=chosen[:2]

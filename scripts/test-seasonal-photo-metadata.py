@@ -16,6 +16,14 @@ class SeasonalTests(unittest.TestCase):
    p=copy.deepcopy(self.p);p['rows'][1][field]=value
    with self.assertRaises(ValueError):m.ingest(self.c,p)
    self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+ def test_missing_optional_checklist_is_allowed_but_invalid_link_is_rejected(self):
+  p=copy.deepcopy(self.p);p['rows'][0]['checklist']=None;p['rows'][1].pop('checklist')
+  self.assertEqual(m.ingest(self.c,p)['datedPhotos'],2)
+  photo=json.loads(self.c.execute("select photo_json from photo_assets where asset_id='123'").fetchone()[0])
+  self.assertNotIn('checklist',photo)
+  for link in ['https://evil.example/checklist/S123','https://ebird.org/checklist/not-a-checklist','javascript:bad']:
+   invalid=copy.deepcopy(self.p);invalid['rows'][0]['checklist']=link
+   with self.assertRaises(ValueError):m.validate(invalid,self.c)
  def test_date_conflict_rolls_back_and_unknown_is_not_quarter_coverage(self):
   m.ingest(self.c,self.p);p=copy.deepcopy(self.p);p['rows'][0]['observedAt']='2024-03-01T10:00:00'
   with self.assertRaises(ValueError):m.ingest(self.c,p)

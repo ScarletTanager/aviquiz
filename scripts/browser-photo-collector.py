@@ -90,6 +90,21 @@ def payload(snapshot, job, c):
     return result
 
 
+def diagnostic_rows(snapshot):
+    # Public photo metadata only; avoid HTML, challenge URLs, oversized inline data.
+    fields=('name','scientificName','speciesUrl','source','url','photographer','observedAt','checklist')
+    rows=[]
+    for row in snapshot.get('rows', [])[:100]:
+        clean={}
+        for key in fields:
+            value=row.get(key)
+            if key=='url' and isinstance(value,str) and value.startswith('data:'):
+                value='[inline image placeholder]'
+            clean[key]=value[:2048] if isinstance(value,str) else None
+        rows.append(clean)
+    return rows
+
+
 def record_challenge(c, now):
     with c:
         c.execute('update browser_photo_control set challenges=challenges+1,retry_at=?,blocked=(challenges+1>=2) where id=1', (now + COOLDOWN,))
@@ -179,6 +194,8 @@ class Runner:
         self.report('waiting_for_verification', url=job['url'],
                     reason='Complete verification in the open browser. Collection resumes when the requested catalog is visible.')
         # Observe only. Never click a challenge, reload it, or navigate while waiting.
+        previous = None
+        next_report = 0
         while not self.stopping:
             if page.is_closed():
                 self.report('verification_browser_closed', reason='Browser closed; checkpoint preserved')
@@ -186,18 +203,35 @@ class Runner:
                 return False
             try:
                 snapshot = page.evaluate(EXTRACT)
+                details = dict(state='challenge_visible', catalog_matches=snapshot.get('catalogUrl') == job['url'],
+                               catalog_title='Media Search' in snapshot.get('title', ''),
+                               rows=len(snapshot.get('rows', [])))
                 if not challenge(snapshot['title'] + '\n' + snapshot['text']):
-                    payload(snapshot, job, self.c)
+                    try:
+                        payload(snapshot, job, self.c)
+                    except ValueError as exc:
+                        # No page text, challenge URLs, cookies or browser credentials.
+                        details.update(state='catalog_validation_failed', reason=str(exc))
+                        if details != previous:
+                            atomic(self.args.output / 'verification-diagnostic.json', dict(
+                                species=job['species'], quarter=job['quarter'], requested_catalog=job['url'],
+                                verification=details, rows=diagnostic_rows(snapshot)))
+                        raise
                     # Clear only this browser's access state after verified catalog
                     # access, never the independent HTTP-worker host blocks.
                     with self.c:
                         self.c.execute('update browser_photo_control set challenges=0,blocked=0,retry_at=0,last_request=? where id=1', (time.time(),))
                         self.c.execute('insert into events values(?,?,?,?,?)', (time.time(), job['species'], HOST, 'manual_verification_catalog_available', None))
-                    self.report('verification_complete', reason='Requested catalog available; resuming')
+                    self.report('verification_complete', reason='Requested catalog available; resuming', verification=dict(state='validated', catalog_matches=True, catalog_title=True, rows=len(snapshot.get('rows', []))))
                     return True
-            except Exception:
+            except Exception as exc:
                 # Navigation during human verification can briefly destroy the DOM.
-                pass
+                if not isinstance(exc, ValueError):
+                    details = dict(state='navigation_or_dom_unavailable', reason=type(exc).__name__)
+            if details != previous or time.time() >= next_report:
+                self.report('waiting_for_catalog_validation' if details['state']=='catalog_validation_failed' else 'waiting_for_verification', verification=details, reason='Catalog visible but metadata validation failed; see verification.reason and verification-diagnostic.json.' if details['state']=='catalog_validation_failed' else 'Complete verification in the open browser. Collection resumes when the requested catalog is visible.')
+                previous = details
+                next_report = time.time() + 30
             page.wait_for_timeout(1000)
         return False
 
@@ -259,7 +293,11 @@ class Runner:
                 atomic(self.args.output / (job['species'] + '-q' + str(job['quarter']) + '.json'), evidence)
                 result = seasonal.ingest(self.c, evidence)
                 with self.c:
-                    self.c.execute('update browser_photo_control set retry_at=0 where id=1')
+                    if recovering:
+                        self.c.execute('update browser_photo_control set challenges=0,blocked=0,retry_at=0 where id=1')
+                        self.c.execute('insert into events values(?,?,?,?,?)', (time.time(), job['species'], HOST, 'manual_verification_catalog_available', None))
+                    else:
+                        self.c.execute('update browser_photo_control set retry_at=0 where id=1')
                 report = seasonal.export(self.c, self.args.output)
                 self.report('saved', result=result, coverage=report)
             except Exception as exc:
@@ -272,6 +310,10 @@ class Runner:
                         result = seasonal.ingest(self.c, evidence)
                         self.report('saved', result=result, coverage=seasonal.export(self.c, self.args.output))
                     continue
+                if isinstance(exc, ValueError):
+                    atomic(self.args.output / 'verification-diagnostic.json', dict(
+                        species=job['species'], quarter=job['quarter'], requested_catalog=job['url'],
+                        verification=dict(state='catalog_validation_failed', reason=str(exc)), rows=diagnostic_rows(latest)))
                 n = record_failure(self.c, job)
                 self.report('needs_review' if n >= 3 else 'retry_pending', failures=n,
                             reason=str(exc) if isinstance(exc, ValueError) else type(exc).__name__, navigation_timed_out=navigation_error)

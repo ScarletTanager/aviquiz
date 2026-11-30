@@ -1117,3 +1117,51 @@ Retention: presence/frequency facts 120 days, receipts/quiz context seven days,
 aggregate daily totals 24 months. Backups remain private, environment-local and
 subject to their own retention. Account snapshot transfer deliberately excludes
 all metrics tables. Do not disable cleanup when disabling METRICS_ENABLED.
+
+## Log storage and rotation review (November 30, 2026)
+
+The production host was inspected read-only: application and Caddy stdout/stderr
+go to journald. /etc/systemd/journald.conf.d/aviquiz.conf sets 100 MiB persistent,
+50 MiB runtime and 14-day retention. Size limits rotate/delete archived journal
+files; active-file granularity means this is not an exact instantaneous ceiling.
+At inspection the journal used 93.1 MiB and root had about 20 GiB free.
+
+Do not conclude all logging is capped: ForwardToSyslog=yes is enabled, rsyslog is
+active, and its text files have weekly rotation/four archives with no size trigger.
+The journal limit does not cover those copies. TD-004 tracks tightening that path,
+Caddy/file-writer inventory, rate limits and local collector/worker append logs.
+No live logging changes have been made.
+
+Read-only checks: `systemctl show aviquiz.service caddy.service -p StandardOutput
+-p StandardError`; `systemd-analyze cat-config systemd/journald.conf`;
+`journalctl --disk-usage`; `df -h /`; inspect /etc/logrotate.d/rsyslog and
+`systemctl status logrotate.timer`. Compare effective drop-ins, not only repo
+provisioning defaults. Do not run journal vacuum or force rotation as a read-only
+check, truncate active logs, or apply a global forwarding change without checking
+its security/log-consumer effects.
+
+Reference: https://www.freedesktop.org/software/systemd/man/latest/journald.conf.html
+
+## Collector catalog visible but verification still pending
+
+`collect-photos status` now reports verification details. `waiting_for_verification`
+with `verification.state=challenge_visible` means human verification is still
+visible. `waiting_for_catalog_validation` means catalog metadata failed validation;
+look at verification.reason and the private verification-diagnostic.json beside
+the collector checkpoint. It contains bounded public photo fields, not page HTML,
+challenge URLs, cookies or screenshots. Do not reset host blocks or manufacture
+photo dates/credits to work around rejection.
+
+November 30 Small Ground-Finch case: ML711539 has dated, credited photo metadata
+but no eBird checklist link. A checklist URL is optional; valid photos without one
+are now accepted without inventing a link. A present but invalid checklist link
+still fails. Species identity, requested quarter, date, source/CDN asset reference
+and photographer credit remain required. Prefer distinct known checklists when
+available, then fill from other valid candidates. The captured 30-candidate catalog
+passed offline validation and supplied the required two April–June references.
+
+Manual restart preserves profile/queue and clears only browser access state after
+an actual catalog passes validation, including when the verified profile returns
+straight to the catalog without showing another challenge. Independent HTTP-worker
+host blocks are unchanged. Diagnostics observe; they do not click, reload or solve
+challenges. Source corrections require restarting a running Python collector.

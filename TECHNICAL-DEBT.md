@@ -112,3 +112,36 @@ request correlation, localized messages and existing security/consent behavior.
 Add appropriate catalog/runbook entries and fault tests. Do not log credentials,
 change authentication flows, retry writes or send invitations as diagnostic probes.
 This follow-up is distinct from TD-002's cross-tab sign-in behavior.
+
+## TD-004: Bound all local log destinations, including forwarded/file logs
+
+Priority: Supportability follow-up requested November 30, 2026, after alpha.9
+staging deployment. Status: Reviewed read-only; remediation not yet implemented.
+
+Production inspection on November 30 found both aviquiz.service and caddy.service
+send stdout to journald (stderr inherits). The running host's journald drop-in
+sets SystemMaxUse=100M, RuntimeMaxUse=50M and MaxRetentionSec=14day. Observed journal
+usage was 93.1 MiB; root filesystem had about 20 GiB available. These caps already
+bound journal growth, with normal active-file/rotation granularity caveats.
+
+However, vendor syslog.conf enables ForwardToSyslog=yes, rsyslog is active, and
+/etc/logrotate.d/rsyslog rotates /var/log/syslog, mail/kern/auth/user/cron logs
+weekly with four rotations, compression/delayed compression and no size trigger.
+The logrotate timer runs daily. Size observed: syslog about 2.5 MiB, syslog.1 about
+9.6 MiB, journal directory about 94 MiB. No current space emergency was observed.
+The journal cap is not a cap on forwarded text files. A rapid error stream can
+therefore grow syslog substantially before its scheduled rotation.
+
+Next work: inventory actual Caddy access-log writers and all other file sinks;
+choose a bounded app-specific forwarding policy or frequent size-based rotation
+without breaking auth/security consumers; add explicit service log rate limits
+with suppression indicators, preserve useful request correlation, and document
+operator inspection/recovery. Do not silently drop errors or imply a periodic
+maxsize check is a strict instantaneous disk quota. No production logging settings
+were changed during this review.
+
+Standalone photo collector and EBD worker launchers also append collector.log and
+worker.log without rotation. Include them in the local-disk policy. Any rotation
+must account for long-lived child file descriptors; a renamed file can keep growing
+if the writer is not reopened. Preserve queue/state/evidence, and test bounded
+logging under a synthetic error loop independently of live Cornell requests.

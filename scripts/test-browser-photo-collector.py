@@ -115,6 +115,22 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(runner.state['phase'], 'verification_complete')
             self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0], 0)
 
+    def test_verification_exposes_catalog_failure_without_navigation_or_challenge_text(self):
+        with socket.socket(socket.AF_UNIX) as server:
+            runner=m.Runner(types.SimpleNamespace(output=self.root,manual_verification=True),self.c,server)
+            snapshot=copy.deepcopy(self.snapshot);snapshot['rows'][0]['observedAt']='2024-08-01T12:00:00'
+            class Page:
+                def is_closed(self):return False
+                def evaluate(self,_):return snapshot
+                def wait_for_timeout(self,_):runner.stopping=True
+            self.assertFalse(runner.handle_challenge(Page(),self.job))
+            details=runner.state['verification']
+            self.assertEqual(details['state'],'catalog_validation_failed')
+            self.assertIn('outside requested quarter',details['reason'])
+            report=json.loads((self.root/'verification-diagnostic.json').read_text())
+            self.assertEqual(len(report['rows']),2);self.assertNotIn('text',report)
+            self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+
     def test_manual_verification_stop_and_closed_browser_preserve_block(self):
         with socket.socket(socket.AF_UNIX) as server:
             runner = m.Runner(types.SimpleNamespace(output=self.root, manual_verification=True), self.c, server)
@@ -131,6 +147,21 @@ class CollectorTests(unittest.TestCase):
             self.assertFalse(runner.handle_challenge(page, self.job))
             self.assertTrue(runner.stopping)
             self.assertEqual(self.c.execute('select blocked from browser_photo_control').fetchone()[0], 1)
+
+    def test_manual_restart_clears_only_browser_block_after_valid_catalog(self):
+        with socket.socket(socket.AF_UNIX) as server:
+            runner=m.Runner(types.SimpleNamespace(output=self.root,manual_verification=True,max_requests=1,interval=30),self.c,server)
+            self.c.execute('update browser_photo_control set challenges=2,blocked=1,retry_at=?',(time.time()+1800,))
+            self.c.execute("update hosts set state='blocked'");self.c.commit()
+            snapshot=self.snapshot
+            class Page:
+                def goto(self,*args,**kwargs):return types.SimpleNamespace(status=200,headers={})
+                def evaluate(self,_):return snapshot
+                def wait_for_function(self,*args,**kwargs):pass
+            runner.collect(Page())
+            self.assertEqual(tuple(self.c.execute('select challenges,blocked,retry_at from browser_photo_control').fetchone()),(0,0,0))
+            self.assertEqual(self.c.execute('select state from hosts').fetchone()[0],'blocked')
+            self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],2)
 
     def test_default_challenge_does_not_wait_for_human(self):
         with socket.socket(socket.AF_UNIX) as server:

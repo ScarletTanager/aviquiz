@@ -1095,3 +1095,33 @@ metrics tables are included in account/personal-statistics snapshot transfers.
 The current milestone implements metrics 1–2 only. Retention/cohort, funnel,
 completion-rate, frequency, failure/recovery and geography-demand views are later
 milestones. They are not available merely because short-lived quiz context exists.
+
+## Staging receipt - November 30, 2026 (alpha.9)
+
+Published **v0.2.0-alpha.9**, staging version **65**, from immutable tag/source
+`cb7c5d9316494c6596abb1c0bc830209ee7aeba8` at the existing staging URL.
+Deployment `appgdep_6b0dc9acbb9c819194fa2e83fa06b3b2` succeeded with environment
+revision 4. The custom audience/access-policy revision 1 and alpha.8 server-session
+configuration are unchanged. Local archive SHA-256:
+`e9101902a9824c7bc6c41fc6807af6aa1f91514d42389e4cf24166c1774e8035`.
+Previous version 64 is the rollback reference; retain applied migration 0006.
+
+The six metrics tables were observed after deployment, and all existing app_grants
+rows compared equal before/after migration. No additional metrics.view grants were
+installed. /api/metrics/config explicitly returns enabled=false: scheduled retention
+cleanup is not configured through the current Sites connector. The UI/report access
+and consent can be tested, but no live tracking is activated and metrics_totals was
+empty. Configure a supported cleanup schedule before enabling collection.
+
+Home/map, disabled-empty-answer markup, releases, shared server-session config,
+guest metrics page/report denial, geography request references, and all 18 frozen
+NC/Colombia seasonal species/pool/photo-date/credit comparisons passed over HTTPS.
+No geography/photo object upload was needed. Source/archive, sanitized HTTP checks
+and release receipt are in outputs/releases/alpha09-staging-20261130 outside Git.
+No AWS account action, provider setting change or production deployment was made.
+
+The publisher credential has a ten-minute lifetime. The first attempts expired
+while the hidden-input approval was delayed; no helper clock/expiry validation was
+bypassed. With the operator available, source synchronization and publication
+succeeded. Issue the credential only after the publisher is ready and approvals
+can proceed promptly. Do not store credentials in receipt files or command lines.
