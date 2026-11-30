@@ -1014,3 +1014,34 @@ account operations or live provider requests are involved.
 
 Record the tested commit and sanitized results. Obtain staging approval before
 production activation; preserve the existing source/tag promotion policy.
+
+## Staging receipt - November 30, 2026 (alpha.8)
+
+Published **v0.2.0-alpha.8**, staging version **64**, from immutable tag/source
+`29da06ec653794f8ea2ebd59060ed6ce6fd6f3e1` at the existing staging URL.
+Deployment `appgdep_6b0d643a338c8191ba8fa738abb456d6` succeeded with runtime
+configuration revision 4. The custom audience/access-policy revision 1 is unchanged.
+Local archive SHA-256:
+`7014ffa71417019520d5c79cbf0dc106f930cbb2f1b83601497c1d60e6042d1f`.
+Previous version 63 is the rollback reference. Rollback also requires deliberately
+restoring legacy session configuration; additive migration 0005 remains applied.
+
+Both session tables were observed after publication. Server-session mode is active
+with the prepared staging key ring stored as a platform runtime secret, 365-day
+absolute lifetime and the exact staging origin/callback. Activity-driven session
+maintenance is enabled; there is no idle cron guarantee. Production is unchanged.
+No AWS account call, provider configuration change or invitation email was made.
+
+Pages, release/version, guest session, encrypted login-transaction creation,
+protected guest API denials, correlated geography responses and all 18 frozen
+NC/Colombia seasonal species/pool/photo-date/credit comparisons passed. Existing
+catalog/photo objects were retained. Local English/Spanish real HTTPS browser
+fixtures, diagnostics, SQLite/PostgreSQL session/account/statistics integration,
+localization, release notes and redacted credential scan passed. Returned live log
+samples had outcome `ok`; this limited sample is not an exhaustive error audit.
+
+Sandy confirmed fresh sign-in and cross-tab session sharing work in staging.
+Renewal after real provider access-token expiry and longer browser-restart testing
+remain acceptance checks. Receipts and sanitized HTTP checks are retained outside
+Git in `outputs/releases/alpha08-staging-20261130/`. Production promotion still
+requires explicit approval; do not treat the sign-in report as that approval.
