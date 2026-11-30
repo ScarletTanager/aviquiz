@@ -122,8 +122,9 @@ milestone exposes only global adoption totals, not those breakdowns.
   testing this feature; no synthetic events are sent to production.
 
 See DEPLOYMENT.md for migrations, activation and retention scheduling; RUNBOOK.md
-and docs/error-codes.md cover AQ-METRICS-001/002/003. No AWS configuration or new
-credentials are required. Code installation alone leaves collection disabled.
+and docs/error-codes.md cover AQ-METRICS-001/002/003. No AWS configuration is
+required. Remote staging cleanup requires the separate maintenance credential
+described below. Code installation alone leaves collection disabled.
 
 ### Scheduled staging retention
 
