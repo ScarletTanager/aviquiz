@@ -124,3 +124,13 @@ milestone exposes only global adoption totals, not those breakdowns.
 See DEPLOYMENT.md for migrations, activation and retention scheduling; RUNBOOK.md
 and docs/error-codes.md cover AQ-METRICS-001/002/003. No AWS configuration or new
 credentials are required. Code installation alone leaves collection disabled.
+
+### Scheduled staging retention
+
+Alpha.10 adds independent minute-level systemd timers on the DigitalOcean droplet.
+The staging runner calls only POST `/api/metrics/maintenance` with private Sites
+service access plus a separate cleanup-only secret. It resolves no user session
+and cannot read reports or select another database. Production uses its local
+script and DB configuration; alpha.7 safely skips until that runner is deployed.
+See DEPLOYMENT.md and RUNBOOK.md for activation, credential rotation and failure
+recovery. Opportunistic traffic cleanup remains an additional catch-up mechanism.

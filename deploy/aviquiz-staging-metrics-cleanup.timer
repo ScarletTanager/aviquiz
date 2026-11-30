@@ -1,0 +1,12 @@
+[Unit]
+Description=Run AviQuiz staging metrics cleanup every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:20
+RandomizedDelaySec=5
+AccuracySec=1s
+Persistent=true
+Unit=aviquiz-staging-metrics-cleanup.service
+
+[Install]
+WantedBy=timers.target

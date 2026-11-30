@@ -76,7 +76,7 @@ export async function metricsReport(db,days,now=Date.now()){
 }
 export async function maintainMetrics(env,{now=Date.now()}={}){
  const db=databaseForEnvironment(env),q=(sql,...v)=>db.prepare(sql).bind(...v);
- await db.batch([
+ const results=await db.batch([
   q('DELETE FROM metrics_receipts WHERE id IN (SELECT id FROM metrics_receipts WHERE expires_at<=? LIMIT 500)',now),
   q('DELETE FROM metrics_questions WHERE quiz IN (SELECT id FROM metrics_quizzes WHERE expires_at<=? LIMIT 100)',now),
   q('DELETE FROM metrics_quizzes WHERE id IN (SELECT id FROM metrics_quizzes WHERE expires_at<=? LIMIT 100)',now),
@@ -84,9 +84,26 @@ export async function maintainMetrics(env,{now=Date.now()}={}){
   q('DELETE FROM metrics_visitors WHERE visitor IN (SELECT visitor FROM metrics_visitors WHERE last_seen<? LIMIT 100)',now-120*DAY),
   q('DELETE FROM metrics_totals WHERE day<?',day(Date.UTC(new Date(now).getUTCFullYear()-2,new Date(now).getUTCMonth(),new Date(now).getUTCDate())))
  ]);
+ return {deleted:results.reduce((n,r)=>n+Number(r.meta?.changes||0),0)};
 }
 export async function metricsApi(request,env,{verifyIdentity,now=Date.now(),sink=collectMetrics}={}){
  const url=new URL(request.url),path=url.pathname;
+ if(path==='/api/metrics/maintenance'){
+  if(request.method!=='POST')return json({error:t('metrics:invalid')},405);
+  const key=env.METRICS_MAINTENANCE_KEY,provided=request.headers.get('x-aviquiz-maintenance-key')||'';
+  if(typeof key!=='string'||!/^[A-Za-z0-9_-]{43,128}$/.test(key)||provided.length!==key.length)return json({error:t('metrics:denied')},403);
+  const a=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)),b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(provided));
+  let different=0;const bytes=new Uint8Array(b);for(const [i,v] of new Uint8Array(a).entries())different|=v^bytes[i];
+  if(different)return json({error:t('metrics:denied')},403);
+  // No account resolution, caller-selected database, report access, or collection toggle.
+  if(url.search||request.headers.get('content-type')!=='application/json')return json({error:t('metrics:invalid')},400);
+  const reader=request.body?.getReader();let body='';
+  if(!reader)return json({error:t('metrics:invalid')},400);
+  for(;;){const {value,done}=await reader.read();if(done)break;if(body.length+value.length>2){await reader.cancel();return json({error:t('metrics:invalid')},400);}body+=new TextDecoder().decode(value);}
+  if(body!=='{}')return json({error:t('metrics:invalid')},400);
+  try{return json({cleaned:true,...await maintainMetrics(env,{now})});}
+  catch(cause){return failureResponse(new AppFault('AQ-METRICS-003',{cause}),requestContext(env),t('metrics:reportFailed'),{operation:'metrics.maintenance'});}
+ }
  if(path==='/api/metrics/config'&&request.method==='GET')return json({enabled:env.METRICS_ENABLED==='true',schema:1,consent:2});
  if(path==='/api/metrics/collect'){
   if(request.method!=='POST')return json({error:t('metrics:invalid')},405);

@@ -88,3 +88,10 @@ grant access to make a failed health check pass. Preserve empty versus unavailab
 Verify the scheduled maintenance job runs under its protected runtime, with DELETE
 on all metrics tables and migration 0006 installed. Rerun bounded maintenance until
 backlog is cleared. Do not print rows or copy metrics into account snapshots.
+
+AQ-METRICS-003 scheduled-run checks: inspect the corresponding systemd service's
+Result/ExecMainStatus and journal. Staging requires private Sites service access
+and its cleanup-only secret; a redirect, denied key or non-JSON result is failure.
+Check deployment, migration 0006 and DB access without logging headers/provider
+bodies. Production alpha.7's missing-runner condition is an intentional skip.
+See RUNBOOK.md, “Metrics cleanup timers on DigitalOcean”.

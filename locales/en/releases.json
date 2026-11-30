@@ -42,5 +42,7 @@
   "alpha09Consent": "Independent choices for recent browser statistics and aggregate site analytics, with Privacy choices available in the footer. Returning visitors are asked for the additional analytics consent.",
   "alpha09Metrics": "A restricted Site metrics page gives authorized operators aggregate adoption counts and simple charts, without individual scores or account-linked activity. Collection is activated separately after operational readiness checks.",
   "alpha09Home": "Consistent homepage headings and a coverage map showing current availability, coming-soon countries, Western Hemisphere beta plans and worldwide coverage planned for general availability.",
-  "alpha09Answer": "Check Answer stays disabled until a nonblank species name is entered, helping prevent accidental empty submissions in photo and audio quizzes."
+  "alpha09Answer": "Check Answer stays disabled until a nonblank species name is entered, helping prevent accidental empty submissions in photo and audio quizzes.",
+  "alpha10Intro": "Includes all features and improvements from v0.2.0-alpha.9, with updated privacy choices.",
+  "alpha10Privacy": "Aggregate site analytics is selected initially in the privacy dialog. You can turn it off before saving or change your choice later through Privacy choices; collection starts only after you save."
 }

@@ -1,0 +1,18 @@
+import {readFile,stat} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+const ORIGIN='https://sandy-colombia-bird-quiz.scarlet-tanager.chatgpt.site';
+export async function remoteCleanup(config,{fetcher=fetch}={}){
+ if(config.origin!==ORIGIN||! /^[A-Za-z0-9_-]{43,128}$/.test(config.maintenanceKey||'')||typeof config.siteServiceToken!=='string'||!config.siteServiceToken||/[\r\n]/.test(config.siteServiceToken))throw Error('configuration');
+ const response=await fetcher(ORIGIN+'/api/metrics/maintenance',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'content-type':'application/json','x-aviquiz-maintenance-key':config.maintenanceKey,'OAI-Sites-Authorization':'Bearer '+config.siteServiceToken},body:'{}'});
+ if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('response');
+ const reader=response.body.getReader();let body='';for(;;){const {value,done}=await reader.read();if(done)break;if(body.length+value.length>1024){await reader.cancel();throw Error('response');}body+=new TextDecoder().decode(value);}
+ const result=JSON.parse(body);if(result.cleaned!==true||!Number.isSafeInteger(result.deleted)||result.deleted<0)throw Error('response');
+ return {event:'metrics_cleanup_completed',environment:'staging',deleted:result.deleted};
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ try{
+  const file=process.argv[2],info=await stat(file);
+  if(!info.isFile()||(info.mode&0o077)!==0)throw Error('configuration');
+  console.log(JSON.stringify(await remoteCleanup(JSON.parse(await readFile(file,'utf8')))));
+ }catch{console.error('AQ-METRICS-003: Staging metrics cleanup failed. Check protected credentials, staging access, deployment and database; no provider body or credentials were logged.');process.exitCode=1;}
+}

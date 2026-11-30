@@ -42,5 +42,7 @@
   "alpha09Consent": "Opciones independientes para las estadísticas recientes del navegador y la analítica agregada del sitio, con Preferencias de privacidad en el pie de página. Se solicita el consentimiento adicional para analítica a quienes ya habían visitado el sitio.",
   "alpha09Metrics": "Una página restringida de Métricas del sitio permite a operadores autorizados ver cifras agregadas de uso y gráficas sencillas, sin puntajes individuales ni actividad vinculada a cuentas. La recopilación se activa por separado tras verificar las condiciones de operación.",
   "alpha09Home": "Encabezados consistentes y un mapa de cobertura con la disponibilidad actual, los países que vienen próximamente, los planes para la beta en el hemisferio occidental y la cobertura mundial prevista para la disponibilidad general.",
-  "alpha09Answer": "Comprobar respuesta permanece desactivado hasta que se ingresa un nombre de especie que no esté en blanco, para evitar envíos vacíos accidentales en cuestionarios de fotos y audio."
+  "alpha09Answer": "Comprobar respuesta permanece desactivado hasta que se ingresa un nombre de especie que no esté en blanco, para evitar envíos vacíos accidentales en cuestionarios de fotos y audio.",
+  "alpha10Intro": "Incluye todas las funciones y mejoras de v0.2.0-alpha.9, con opciones de privacidad actualizadas.",
+  "alpha10Privacy": "La opción de análisis agregado del sitio aparece seleccionada inicialmente en el diálogo de privacidad. Puede desactivarla antes de guardar o cambiar su decisión más adelante en Opciones de privacidad; la recopilación comienza solo después de guardar."
 }

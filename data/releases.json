@@ -1,6 +1,14 @@
 {
-  "currentTag": "v0.2.0-alpha.9",
+  "currentTag": "v0.2.0-alpha.10",
   "releases": [
+    {
+      "tag": "v0.2.0-alpha.10",
+      "releaseDate": "2026-11-30",
+      "intro": "alpha10Intro",
+      "items": [
+        "alpha10Privacy"
+      ]
+    },
     {
       "tag": "v0.2.0-alpha.9",
       "releaseDate": "2026-11-30",

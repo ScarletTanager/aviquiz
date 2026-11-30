@@ -41,7 +41,7 @@ async function reviewAccess(request,env,db,verifyIdentity){
 }
 export async function api(request,env,{verifyIdentity}={}){
   const url=new URL(request.url),path=url.pathname;
-  if(['/api/metrics/config','/api/metrics/collect'].includes(path))return metricsApi(request,env);
+  if(['/api/metrics/config','/api/metrics/collect','/api/metrics/maintenance'].includes(path))return metricsApi(request,env);
   if(path==='/api/session'||path.startsWith('/api/session/'))return sessionApi(request,env);
   const publicRoute=['/api/geography/quiz','/api/geography/catalog','/api/geography/import','/api/nc/quiz','/api/nc/import'].includes(path)||path==='/api/geography'&&request.method==='GET'||path==='/api/annotations'&&request.method==='GET';
   if(sessionsEnabled(env)&&!publicRoute){

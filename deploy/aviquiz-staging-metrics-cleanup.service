@@ -1,0 +1,27 @@
+[Unit]
+Description=AviQuiz staging metrics retention cleanup
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/aviquiz/staging-metrics-cleanup.json
+
+[Service]
+Type=oneshot
+User=aviquiz
+Group=aviquiz
+LoadCredential=metrics-cleanup:/etc/aviquiz/staging-metrics-cleanup.json
+ExecStart=/opt/node24/bin/node /opt/aviquiz-maintenance/current/remote-metrics-maintenance.mjs %d/metrics-cleanup
+TimeoutStartSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=96M
+CPUQuota=20%
+TasksMax=32

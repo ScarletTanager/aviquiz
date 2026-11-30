@@ -1165,3 +1165,42 @@ an actual catalog passes validation, including when the verified profile returns
 straight to the catalog without showing another challenge. Independent HTTP-worker
 host blocks are unchanged. Diagnostics observe; they do not click, reload or solve
 challenges. Source corrections require restarting a running Python collector.
+
+## Metrics cleanup timers on DigitalOcean
+
+The production droplet schedules both environments. Production runs its local
+release against production PostgreSQL. Staging performs a narrow authenticated
+HTTPS cleanup against staging D1. No analytics records are copied between them.
+
+```sh
+systemctl list-timers --all 'aviquiz*metrics*'
+systemctl status aviquiz-metrics-cleanup.service aviquiz-staging-metrics-cleanup.service --no-pager
+journalctl -u aviquiz-metrics-cleanup.service -u aviquiz-staging-metrics-cleanup.service --since '1 hour ago' --no-pager
+systemctl show aviquiz-staging-metrics-cleanup.service -p Result -p ExecMainStatus
+```
+
+Successful staging runs log `metrics_cleanup_completed`, `environment: staging`
+and a deleted-row count (zero is normal); no identifiers are logged. Production
+alpha.7 skips because its runner is absent; this is expected, not cleanup success.
+After promotion, require successful local receipts before production collection.
+Each invocation is bounded, so an expired backlog can take multiple minutes.
+
+For AQ-METRICS-003 or a failed staging oneshot, check network/DNS, staging deployment,
+private service token validity, matching METRICS_MAINTENANCE_KEY, migration 0006 and
+DB access. A private gate redirect or non-JSON response is a failure; redirects are
+never followed. Never paste protected JSON, request headers or provider bodies
+into logs or tickets. The remote endpoint has no report or account permissions.
+Staging key rotation: generate a new secret, update the Sites secret, deploy the
+saved version, replace the root-only JSON via protected stdin, start the service
+and verify its receipt. Refresh a revoked Sites service token in that same file.
+Expect a short failed run during rotation; cleanup resumes on the next minute.
+
+If scheduling fails, disable metrics collection for the affected environment
+through its normal runtime deployment workflow; leave retention enabled and fix
+its timer. To stop timers for planned maintenance use `systemctl stop` on the two
+`.timer` units; this stops future runs, not an already-running oneshot. Restart
+with `systemctl start`; disable collection first for an extended outage. Do not
+reverse metrics migrations or delete tables as a rollback. Do not stop the app.
+The droplet is a shared scheduling dependency: an outage delays staging cleanup
+as well as production cleanup. Journal disk caps and TD-004 log-rotation follow-up
+apply to these services too.

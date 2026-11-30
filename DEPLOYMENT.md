@@ -1125,3 +1125,50 @@ while the hidden-input approval was delayed; no helper clock/expiry validation w
 bypassed. With the operator available, source synchronization and publication
 succeeded. Issue the credential only after the publisher is ready and approvals
 can proceed promptly. Do not store credentials in receipt files or command lines.
+
+## Metrics retention timers (alpha.10)
+
+Both timers run on the DigitalOcean droplet, but operate on separate environments.
+Commit/push the exact source, test, tag and package staging normally. Apply migration
+0006 before enabling collection; preserve existing access policies and session keys.
+
+Production: install `deploy/aviquiz-metrics-cleanup.service` and `.timer` into
+`/etc/systemd/system/`. It uses the existing protected production EnvironmentFile
+and runtime DB role, never a remote endpoint. `ConditionPathExists` skips alpha.7,
+which has no runner. During a future approved promotion, deploy the runner, migrate
+and apply `deploy/metrics-runtime-grants.sql` before activating collection. It can
+then run even while collection is disabled. SQLite deployments require an explicit
+ReadWritePaths override for their database directory under ProtectSystem=strict.
+
+Staging: install `server/remote-metrics-maintenance.mjs` into a root-owned versioned
+`/opt/aviquiz-maintenance/<commit>/` directory and atomically point `current` there.
+Install `deploy/aviquiz-staging-metrics-cleanup.service` and `.timer`. Provision a
+new random 32-byte base64url `METRICS_MAINTENANCE_KEY` as a Sites runtime secret;
+never reuse session, review or AWS credentials. Deploy the saved version to apply
+that environment revision with collection still false. The protected, root-owned
+0600 `/etc/aviquiz/staging-metrics-cleanup.json` contains `origin` (the exact staging
+HTTPS origin), `maintenanceKey` (same secret) and `siteServiceToken` (Sites service
+access token). Provision through protected stdin, never command arguments or Git.
+Systemd LoadCredential makes that file available only to the staging oneshot.
+The runner has a fixed staging origin allowlist, TLS verification, no redirects,
+20-second request timeout and bounded response; it cannot target production.
+
+After installing the committed files and protected credentials:
+
+```sh
+systemd-analyze verify /etc/systemd/system/aviquiz-metrics-cleanup.service /etc/systemd/system/aviquiz-metrics-cleanup.timer /etc/systemd/system/aviquiz-staging-metrics-cleanup.service /etc/systemd/system/aviquiz-staging-metrics-cleanup.timer
+systemctl daemon-reload
+systemctl enable --now aviquiz-metrics-cleanup.timer aviquiz-staging-metrics-cleanup.timer
+systemctl start aviquiz-metrics-cleanup.service aviquiz-staging-metrics-cleanup.service
+systemctl list-timers --all 'aviquiz*metrics*'
+journalctl -u aviquiz-staging-metrics-cleanup.service -n 10 --no-pager
+```
+
+Require a staging `metrics_cleanup_completed` receipt and exit status zero before
+setting staging-only `METRICS_ENABLED=true` and redeploying that saved version.
+No migration or grant changes are needed for staging alpha.9 -> alpha.10. Verify
+`/api/metrics/config` activation via private service access, and guest report denial.
+Do not send synthetic adoption events. Production remains unchanged and its timer
+is expected to report a skipped condition until its next approved app deployment.
+Timers run each minute, staggered by 20 seconds, with at most 5 seconds jitter;
+systemd prevents overlap of each service and catches up once after downtime.

@@ -54,7 +54,10 @@ export async function runMetricsTests(db){
  assert.equal((await view(0,'days=999')).status,400);assert.equal((await view(0,'days=7&visitor=x')).status,400);
  const visible=await (await view(0)).text();assert.ok(!visible.includes(visitor.id)&&!visible.includes(users[0])&&!visible.includes('email'));
  await db.prepare("UPDATE app_users SET status='disabled' WHERE id=?").bind(users[0]).run();assert.equal((await view(0)).status,401);
- await maintainMetrics(env,{now:now+121*DAY});
+ const maintenanceKey='k'.repeat(43);
+ const response=await metricsApi(new Request(origin+'/api/metrics/maintenance',{method:'POST',headers:{'content-type':'application/json','x-aviquiz-maintenance-key':maintenanceKey},body:'{}'}),{...env,METRICS_ENABLED:'false',METRICS_MAINTENANCE_KEY:maintenanceKey},{now:now+121*DAY,verifyIdentity:()=>{throw Error('Maintenance must not resolve a user');}});
+ assert.equal(response.status,200);const cleaned=await response.json();assert.equal(cleaned.cleaned,true);assert.ok(cleaned.deleted>0);
+
  assert.equal(Number((await db.prepare('SELECT COUNT(*) n FROM metrics_presence').first()).n),0);
  assert.equal(Number((await db.prepare('SELECT COUNT(*) n FROM metrics_quizzes').first()).n),0);
  assert.equal(Number((await db.prepare('SELECT COUNT(*) n FROM metrics_questions').first()).n),0);
