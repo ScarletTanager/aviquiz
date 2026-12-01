@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Standalone, serial public-catalog collector. No LLM, credentials, or photo downloads."""
+"""Standalone, serial public-catalog collector. No LLM, credential handling, or photo downloads."""
 import argparse
+import contextlib
 import datetime
 import email.utils
 import fcntl
@@ -23,6 +24,12 @@ seasonal = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(seasonal)
 HOST = 'media.ebird.org'
 COOLDOWN = 1800
+LOGIN_URL = 'https://media.ebird.org/catalog'
+SIGN_IN_REQUIRED = re.compile(r'sign[ -]?in\s+to\s+filter\s+by\s+date', re.I)
+
+
+class CatalogSignInRequired(ValueError):
+    pass
 EXTRACT = r"""() => ({catalogUrl: location.href, title: document.title,
  text: document.body.innerText.slice(0, 15000),
  loading: [...document.querySelectorAll('[aria-busy="true"], [role="progressbar"]')].some(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'),
@@ -75,6 +82,10 @@ def challenge(text):
 EMPTY_RESULT = re.compile(r'^\s*(?:0\s+(?:matching\s+)?results?(?:\s+found)?|no\s+(?:matching\s+)?results?(?:\s+found)?|no\s+media\s+found)\s*(?:[.!]|$)', re.I | re.M)
 
 
+def sign_in_required(snapshot):
+    return bool(SIGN_IN_REQUIRED.search(snapshot.get('text', '')))
+
+
 def empty_catalog(snapshot):
     # The photo-type facet badge is sometimes absent. The explicit results
     # message can confirm emptiness without it, but contradictory counts,
@@ -88,6 +99,8 @@ def empty_catalog(snapshot):
 def payload(snapshot, job, c):
     if snapshot['catalogUrl'] != job['url']:
         raise ValueError('Catalog navigation did not reach the requested filters')
+    if sign_in_required(snapshot):
+        raise CatalogSignInRequired('Date filtering requires sign-in; run scripts/collect-photos login, then restart collection')
     if 'Media Search' not in snapshot['title']:
         raise ValueError('Unexpected catalog title')
     bird = json.loads(c.execute('select bird from species where id=?', (job['species'],)).fetchone()[0])
@@ -175,7 +188,7 @@ class Runner:
         self.stopping = False
         self.requests = 0
         self.state = dict(pid=os.getpid(), running=True, phase='starting', requests=0,
-                          manual_verification=getattr(args, 'manual_verification', False))
+                          manual_verification=getattr(args, 'manual_verification', False), mode='collection')
 
     def report(self, phase, **fields):
         self.state.update(phase=phase, requests=self.requests, updated=time.time(), **fields)
@@ -223,6 +236,10 @@ class Runner:
                 if not challenge(snapshot['title'] + '\n' + snapshot['text']):
                     try:
                         payload(snapshot, job, self.c)
+                    except CatalogSignInRequired:
+                        self.stopping = True
+                        self.report('sign_in_required', reason='Date filtering requires sign-in. Run scripts/collect-photos login, then restart collection.')
+                        return False
                     except ValueError as exc:
                         # No page text, challenge URLs, cookies or browser credentials.
                         details.update(state='catalog_validation_failed', reason=str(exc))
@@ -284,6 +301,9 @@ class Runner:
                 navigation_error = True
             status = response.status if response else None
             snapshot = page.evaluate(EXTRACT)
+            if sign_in_required(snapshot) and status != 429 and not (status is not None and status >= 500):
+                self.report('sign_in_required', reason='Date filtering requires sign-in. Run scripts/collect-photos login, then restart collection.')
+                return
             if challenge(snapshot['title'] + '\n' + snapshot['text']) or status == 403:
                 if not self.handle_challenge(page, job):
                     continue
@@ -316,6 +336,9 @@ class Runner:
                 self.report('saved', result=result, coverage=report)
             except Exception as exc:
                 latest = page.evaluate(EXTRACT)
+                if isinstance(exc, CatalogSignInRequired) or sign_in_required(latest):
+                    self.report('sign_in_required', reason='Date filtering requires sign-in. Run scripts/collect-photos login, then restart collection.')
+                    return
                 if challenge(latest['title'] + '\n' + latest['text']):
                     if self.handle_challenge(page, job):
                         # Save the now-verified page without another navigation.
@@ -391,7 +414,7 @@ def run(args):
                 runner.report('error', reason=type(exc).__name__)
                 raise
             finally:
-                phase = runner.state['phase'] if runner.state['phase'] in ('blocked', 'finished', 'error') else 'stopped'
+                phase = runner.state['phase'] if runner.state['phase'] in ('blocked', 'finished', 'error', 'sign_in_required') else 'stopped'
                 runner.state['running'] = False
                 runner.report(phase)
                 controller_done.set()
@@ -401,9 +424,63 @@ def run(args):
                 sockpath.unlink(missing_ok=True)
 
 
+@contextlib.contextmanager
+def login_context(args):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        with pw.chromium.launch_persistent_context(str(args.output / 'browser-profile'), headless=False, accept_downloads=False) as browser:
+            yield browser
+
+
+def login(args, *, context_factory=login_context):
+    """Human-only browser session. No SQLite connection, catalog parser or queue writes."""
+    args.output.mkdir(parents=True, exist_ok=True)
+    args.output.chmod(0o700)
+    args.db.parent.mkdir(parents=True, exist_ok=True)
+    with open(str(args.db) + '.lock', 'a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit('Stop the collector before opening its login browser; this queue is already in use')
+        sockpath = control_path(args.db)
+        sockpath.unlink(missing_ok=True)
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(str(sockpath));os.chmod(sockpath,0o600);server.listen(4);server.setblocking(False)
+            runner=Runner(args,None,server);runner.state['mode']='login'
+            done=threading.Event()
+            def control_loop():
+                while not done.is_set():runner.poll();done.wait(.1)
+            controller=threading.Thread(target=control_loop,daemon=True);controller.start()
+            def halt(*_):runner.stopping=True
+            previous={sig:signal.signal(sig,halt) for sig in (signal.SIGTERM,signal.SIGINT)}
+            runner.report('login_browser_open', reason='Sign in manually in the dedicated browser, then close all its windows or press Ctrl-C. No collection is running.')
+            try:
+                with context_factory(args) as browser:
+                    page=browser.pages[0] if browser.pages else browser.new_page()
+                    try:page.goto(LOGIN_URL,wait_until='domcontentloaded',timeout=45000)
+                    except Exception:
+                        runner.report('login_navigation_unavailable',reason='Initial catalog navigation did not finish; the browser stays open for manual use. No automatic retries.')
+                    while not runner.stopping and browser.pages:
+                        try:browser.pages[0].wait_for_timeout(250)
+                        except Exception:
+                            # Sign-in may replace a tab or close an authentication popup.
+                            # Keep any remaining browser tabs available to the owner.
+                            if not browser.pages:break
+            except Exception as exc:
+                runner.report('login_browser_error',code='AQ-COLLECT-001',error_kind=type(exc).__name__,reason='Login browser could not remain open; no collection was attempted.')
+                raise SystemExit('Login browser failed; no collection was attempted. Close any other browser using this dedicated profile before retrying.') from None
+            finally:
+                runner.state['running']=False
+                if runner.state['phase']=='login_browser_error':runner.report('login_browser_error')
+                else:runner.report('login_browser_closed',reason='Login browser closed. Start collection separately when ready.')
+                done.set();controller.join(timeout=2)
+                for sig,handler in previous.items():signal.signal(sig,handler)
+                sockpath.unlink(missing_ok=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command', choices=['run', 'start', 'stop', 'status'])
+    p.add_argument('command', choices=['run', 'start', 'stop', 'status', 'login'])
     p.add_argument('--db', type=pathlib.Path, default=seasonal.worker.DEFAULT)
     p.add_argument('--output', type=pathlib.Path)
     p.add_argument('--seed', type=pathlib.Path, help='Optional catalog for a new queue')
@@ -426,11 +503,17 @@ def main():
             state = json.loads(path.read_text()) if path.exists() else {}
             print(json.dumps(dict(state, running=False, note='No responding collector', checkpoint=checkpoint(args.db)), indent=2))
         return
+    if args.command == 'login':
+        login(args)
+        return
     if args.command == 'run':
         run(args)
         return
     try:
-        print(json.dumps(send_control(args.db, 'status'), indent=2))
+        live=send_control(args.db, 'status')
+        if live.get('mode')=='login':
+            raise SystemExit('Login browser is open; close it before starting collection')
+        print(json.dumps(live, indent=2))
         return
     except (OSError, ValueError):
         pass

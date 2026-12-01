@@ -681,6 +681,60 @@ requests. Offline extraction/CLI tests passed, but unattended Cornell access has
 not been established for this separate Chromium profile. No cookies were copied
 from the interactive browser and no bypass was attempted.
 
+#### Sign in to the dedicated collection browser
+
+The date-filtered catalog can require Cornell/eBird sign-in. A normal Chrome
+window and this tool use different profiles: signing in to regular Chrome does
+not sign in the collector. Use the new foreground command (no collection runs):
+
+```sh
+scripts/collect-photos stop     # if running; wait for status to show stopped
+scripts/collect-photos login
+```
+
+Sign in manually using your Cornell/eBird account in that Chromium window.
+The tool opens the public catalog once and otherwise leaves navigation/login
+entirely to you. It does not read form fields, record credentials, collect media,
+seed/update the database, or clear cooldowns/blocks. The same dedicated
+`browser-profile` directory retains normal browser login state; it is private
+local state outside Git. Do not copy it into releases or share it. Cookies can
+expire or be revoked; use login again when needed. Use a persistent/remember-me
+option if Cornell offers one and you want it. Session-only cookies may not survive
+closing the browser; no tool can promise that the provider's session will persist.
+
+Close all windows of that dedicated browser (or press Ctrl-C in the login
+terminal) when finished. Then start collection separately:
+
+```sh
+scripts/collect-photos start --manual-verification
+scripts/collect-photos status
+```
+
+Login mode holds the same queue lock, so collection cannot race its browser
+profile. Another terminal's `status` reports `mode: login`, zero collection
+requests, and `phase: login_browser_open` (or `login_navigation_unavailable` if
+initial navigation timed out). `stop` also closes the login helper. `start` while
+it remains open explains that it must be closed first. Login mode does not reset
+pending jobs, errors, challenge history or existing photos. Once back in
+collection, a successfully validated catalog clears only the browser's access
+block under the existing manual-verification rules.
+
+`phase: sign_in_required` during collection means a visible date-filter sign-in
+gate was detected. The worker stops rather than accepting potentially unfiltered
+photos or treating the page as empty. That species/quarter stays pending and no
+failed-attempt penalty is applied. Complete login mode and restart. This condition
+is separate from HTTP 429/5xx, whose existing backoff still applies; signing in
+does not resolve upstream server outages. A login popup closing/replacing a tab
+does not close the helper while other dedicated-browser tabs remain open.
+
+`AQ-COLLECT-001` means the login browser failed to launch/remain open. Status
+retains `login_browser_error` and a safe exception class, without exception text,
+OAuth URLs, cookies or credentials. Check that no other process is using this
+profile, that the supported browser environment is installed and that a GUI is
+available. No automatic browser restart or login retry is performed in login
+mode. See docs/error-codes.md. No staging/production deployment is needed for this
+local CLI change.
+
 #### Human verification in the standalone browser
 
 To let the owner complete a challenge in the dedicated browser, start with:

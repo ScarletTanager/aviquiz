@@ -1,4 +1,7 @@
 import copy
+import contextlib
+import fcntl
+from unittest.mock import patch
 import importlib.util
 import json
 import os
@@ -57,6 +60,58 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(m.seasonal.ingest(self.c, result)['state'], 'no_results')
         self.snapshot.update(rows=[self.row('123')], text='')
         self.assertEqual(m.seasonal.ingest(self.c, m.payload(self.snapshot, self.job, self.c))['state'], 'partial')
+
+    def test_date_filter_login_gate_never_ingests_or_penalizes(self):
+        snapshot=dict(self.snapshot,text='Sign in to filter by date\n0 results',photoCount=0)
+        with self.assertRaises(m.CatalogSignInRequired):m.payload(snapshot,self.job,self.c)
+        snapshot['rows']=[]
+        with self.assertRaises(m.CatalogSignInRequired):m.payload(snapshot,self.job,self.c)
+        with socket.socket(socket.AF_UNIX) as server:
+            runner=m.Runner(types.SimpleNamespace(output=self.root,manual_verification=True,max_requests=1,interval=30),self.c,server)
+            class Page:
+                def goto(self,*args,**kwargs):return types.SimpleNamespace(status=200,headers={})
+                def evaluate(self,_):return snapshot
+            runner.collect(Page())
+            self.assertEqual(runner.state['phase'],'sign_in_required')
+            self.assertEqual(self.c.execute('select count(*) from browser_photo_attempts').fetchone()[0],0)
+            self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+            self.assertEqual(m.seasonal.plan(self.c,1)[0]['quarter'],1)
+
+    def test_login_browser_has_no_collection_and_excludes_worker(self):
+        args=types.SimpleNamespace(output=self.root/'login',db=self.root/'queue.sqlite',manual_verification=False)
+        pages=[];visits=[]
+        class Page:
+            def goto(self,url,**kwargs):visits.append(url)
+            def wait_for_timeout(self,_):pages.clear()
+        pages.append(Page())
+        browser=types.SimpleNamespace(pages=pages)
+        @contextlib.contextmanager
+        def factory(_):
+            with open(str(args.db)+'.lock','a') as probe:
+                with self.assertRaises(BlockingIOError):fcntl.flock(probe,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            yield browser
+        original=args.db.read_bytes()
+        with patch.object(m.seasonal.worker,'connect',side_effect=AssertionError('Login must not connect to the queue')):
+            m.login(args,context_factory=factory)
+        self.assertEqual(visits,[m.LOGIN_URL])
+        self.assertEqual(args.db.read_bytes(),original)
+        state=json.loads((args.output/'collector-status.json').read_text())
+        self.assertEqual(state['mode'],'login');self.assertEqual(state['requests'],0);self.assertFalse(state['running'])
+        with open(str(args.db)+'.lock','a') as probe:
+            fcntl.flock(probe,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            with self.assertRaisesRegex(SystemExit,'Stop the collector'):m.login(args,context_factory=factory)
+
+    def test_login_browser_failure_remains_visible_and_releases_lock(self):
+        args=types.SimpleNamespace(output=self.root/'failed-login',db=self.root/'queue.sqlite',manual_verification=False)
+        @contextlib.contextmanager
+        def unavailable(_):
+            raise RuntimeError('private fixture detail must not be logged')
+            yield
+        with self.assertRaises(SystemExit):m.login(args,context_factory=unavailable)
+        text=(args.output/'collector-status.json').read_text();state=json.loads(text)
+        self.assertEqual(state['phase'],'login_browser_error');self.assertEqual(state['code'],'AQ-COLLECT-001')
+        self.assertFalse(state['running']);self.assertNotIn('private fixture detail',text)
+        with open(str(args.db)+'.lock','a') as probe:fcntl.flock(probe,fcntl.LOCK_EX|fcntl.LOCK_NB)
 
     def test_zero_results_without_facet_badge(self):
         for message in ['0 results','0 Results Found','0 matching results','0\nresults','No matching results found.']:
@@ -258,6 +313,32 @@ class CollectorTests(unittest.TestCase):
                 self.assertEqual(m.seasonal.plan(self.c,1)[0]['quarter'],2)
                 self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
                 self.assertTrue(all(url==self.job['url'] for url in documents))
+
+    @unittest.skipUnless(os.environ.get('AVIQUIZ_BROWSER_TESTS') == '1', 'Opt-in offline login browser persistence test')
+    def test_login_browser_persists_manual_session_in_dedicated_profile(self):
+        from playwright.sync_api import sync_playwright
+        args=types.SimpleNamespace(output=self.root/'login-browser',db=self.root/'queue.sqlite',manual_verification=False)
+        original=args.db.read_bytes();profile=args.output/'browser-profile';visits=[]
+        @contextlib.contextmanager
+        def factory(_):
+            with sync_playwright() as pw:
+                with pw.chromium.launch_persistent_context(str(profile),headless=True) as browser:
+                    page=browser.pages[0]
+                    def route_request(route):
+                        visits.append(route.request.url)
+                        route.fulfill(body='<title>Offline login fixture</title><button>Fake sign in</button><script>document.querySelector("button").onclick=()=>document.cookie="offline_fixture=ok; Max-Age=3600; Secure; SameSite=Lax";</script>',content_type='text/html')
+                    page.route('**/*',route_request)
+                    def owner_action(_):
+                        page.get_by_role('button',name='Fake sign in').click()
+                        browser.close()
+                    page.wait_for_timeout=owner_action
+                    yield browser
+        m.login(args,context_factory=factory)
+        with sync_playwright() as pw:
+            with pw.chromium.launch_persistent_context(str(profile),headless=True) as browser:
+                self.assertTrue(any(c['name']=='offline_fixture' and c['value']=='ok' for c in browser.cookies(m.LOGIN_URL)))
+        self.assertEqual(visits,[m.LOGIN_URL]);self.assertEqual(args.db.read_bytes(),original)
+        self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
 
     @unittest.skipUnless(os.environ.get('AVIQUIZ_BROWSER_TESTS') == '1', 'Opt-in offline CLI lifecycle test')
     def test_cli_start_status_stop_and_restart_preserve_queue(self):

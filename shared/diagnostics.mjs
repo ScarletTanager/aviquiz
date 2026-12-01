@@ -17,6 +17,7 @@ export const ERRORS=Object.freeze({
  'AQ-METRICS-001':{message:'Product metrics collection failed; quiz use is unaffected.',retryable:false},
  'AQ-METRICS-002':{message:'Site metrics report could not be read.',retryable:false},
  'AQ-METRICS-003':{message:'Metrics retention cleanup failed; expired records remain pending.',retryable:false},
+ 'AQ-COLLECT-001':{message:'The dedicated collector login browser could not remain open; collection was not started.',retryable:false},
  'AQ-AUTH-001':{message:'Session maintenance failed; pending cleanup or provider revocations remain queued.',retryable:false},
  'AQ-DB-001':{message:'The application database operation failed.',retryable:false},
  'AQ-APP-001':{message:'An unexpected application error interrupted the request.',retryable:false},

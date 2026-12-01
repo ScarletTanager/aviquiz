@@ -95,3 +95,12 @@ and its cleanup-only secret; a redirect, denied key or non-JSON result is failur
 Check deployment, migration 0006 and DB access without logging headers/provider
 bodies. Production alpha.7's missing-runner condition is an intentional skip.
 See RUNBOOK.md, “Metrics cleanup timers on DigitalOcean”.
+
+### `AQ-COLLECT-001`: dedicated login browser failed
+
+The standalone collector's human-only `login` command could not launch or keep
+its dedicated Chromium context open. Check the collector is stopped, no other
+browser owns that profile, the browser environment exists and a GUI is available.
+Read status mode/phase/error_kind; never collect browser credentials or raw OAuth
+URLs for diagnosis. No queue processing or automatic login retry occurs. See
+RUNBOOK.md, “Sign in to the dedicated collection browser”.
