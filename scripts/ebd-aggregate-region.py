@@ -36,11 +36,16 @@ def safe_path(root, relative):
     return path
 
 
+TAXONOMY_POLICY = 'source-taxonomy-v3'
+
+
 def taxon_exclusion(category, scientific):
     # This source placeholder has no named species identity. Do not assign it
     # to a described relative or exempt ordinary forms/subspecies from mapping.
-    if category == 'form' and re.fullmatch(r'[A-Z][A-Za-z-]+ \[undescribed form\]', scientific):
+    if category == 'form' and re.fullmatch(r'[A-Z][A-Za-z-]+ \[undescribed(?: [A-Za-z-]+)* form\]', scientific):
         return 'undescribed_form_without_species_identity'
+    if category == 'form' and re.fullmatch(r'[A-Z][A-Za-z-]+ [a-z][a-z-]+ \[unrecognized species\]', scientific):
+        return 'unrecognized_form_without_species_identity'
     return None
 
 

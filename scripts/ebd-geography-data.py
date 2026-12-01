@@ -115,7 +115,7 @@ def exclusions(taxa,taxon_rows):
 def finish_extract(config,entry,taxa,parents,names,counts,taxon_rows,archive_hashes=None,manifest_path=None):
  out=pathlib.Path(config['directory']);scope=config['scope'];manifest,root,selected=source_plan(config)
  if not entry['rows']['sampling']:raise ValueError('No sampling events found for requested scope')
- excluded=exclusions(taxa,taxon_rows);atomic(out/'taxonomy-exclusions.json',dict(policy='source-taxonomy-v2',taxa=excluded))
+ excluded=exclusions(taxa,taxon_rows);atomic(out/'taxonomy-exclusions.json',dict(policy=aggregate.TAXONOMY_POLICY,taxa=excluded))
  required=required_species(taxa)
  species={v[1] for v in parents.values() if v[0]=='species'};provenance=[]
  if required-species and root:
@@ -137,7 +137,7 @@ def finish_extract(config,entry,taxa,parents,names,counts,taxon_rows,archive_has
  own_species={k for k,v in taxa.items() if v[0]=='species'}
  own_names={taxa[k][1] for k in own_species}
  external={k:v for k,v in parents.items() if k not in own_species and v[1] in required-own_names}
- profile=dict(rows=entry['rows']['observations'],observation_source_sha256=entry['files']['observations']['sha256'],taxa=taxa,external_species_parents=external,parent_provenances=provenance,taxon_exclusions=excluded,taxonomy_policy='source-taxonomy-v2')
+ profile=dict(rows=entry['rows']['observations'],observation_source_sha256=entry['files']['observations']['sha256'],taxa=taxa,external_species_parents=external,parent_provenances=provenance,taxon_exclusions=excluded,taxonomy_policy=aggregate.TAXONOMY_POLICY)
  aggregate.taxonomy(profile) # Ambiguous or missing named species remain fatal.
  foreign=[e for e in manifest['partitions'] if not (e['region']==scope or e['region'].startswith(scope+'-'))]
  # Foreign references remain immutable inputs, never duplicated geographic extracts.

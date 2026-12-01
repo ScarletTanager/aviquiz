@@ -69,6 +69,30 @@ class GeographyTests(tests.AggregateTests):
         self.assertEqual(json.loads((out/'taxonomy-unresolved.json').read_text()),['Unknownus validus'])
         self.assertIsNone(geo.aggregate.taxon_exclusion('species','Deconychura [undescribed form]'))
 
+    def assert_placeholder_recovers(self, scientific, reason):
+        inputs=self.inputs();self.append_taxon(inputs,scientific)
+        out=self.root/'br-extract';out.mkdir()
+        config=dict(scope='US-NC',parent=None,manifest=inputs['manifest'],directory=str(out),_deadline=time.monotonic()+60,reserve_free_bytes=0)
+        result=geo.extract(config)
+        profile=json.loads(Path(result['profile']).read_text())
+        self.assertEqual(profile['taxonomy_policy'],'source-taxonomy-v3')
+        self.assertEqual(profile['taxon_exclusions'][0]['rows'],1)
+        self.assertEqual(profile['taxon_exclusions'][0]['reason'],reason)
+        recovery=self.root/'br-recovery';recovery.mkdir()
+        (out/'stage.json').write_text(json.dumps({k:v for k,v in config.items() if not k.startswith('_')}))
+        recovered=geo.recover_extract(dict(config,directory=str(recovery),extract_directory=str(out),recovery_manifest=str(self.root/'br.manifest.json')))
+        self.assertEqual(json.loads(Path(recovered['profile']).read_text())['taxon_exclusions'],profile['taxon_exclusions'])
+        for category in ('species','issf','intergrade'):
+            self.assertIsNone(geo.aggregate.taxon_exclusion(category,scientific))
+
+    def test_brazil_undescribed_placeholder_recovers(self):
+        self.assert_placeholder_recovers('Synallaxis [undescribed Amazonian form]','undescribed_form_without_species_identity')
+        self.assertIsNone(geo.aggregate.taxon_exclusion('form','Synallaxis [unknown form]'))
+
+    def test_brazil_unrecognized_placeholder_recovers(self):
+        self.assert_placeholder_recovers('Phaethornis maranhaoensis [unrecognized species]','unrecognized_form_without_species_identity')
+        self.assertIsNone(geo.aggregate.taxon_exclusion('form','Phaethornis maranhaoensis'))
+
     def test_recovery_refuses_changed_truncated_or_missing_extract(self):
         jobs,job,extract,config=self.legacy_job();out=job/'recovery';out.mkdir()
         settings=dict(config,directory=str(out),extract_directory=str(extract),recovery_manifest=str(job/'recovered.manifest.json'),_deadline=time.monotonic()+60)

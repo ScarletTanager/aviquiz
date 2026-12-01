@@ -19,7 +19,7 @@ Jobs retain all source years in daily SQLite facts. The serving export defaults 
 
 At most two jobs per root run concurrently, with default 20 GiB/job, 768 MiB worker memory, 24 hours, and a 60 GiB free-space floor. Adjust `--disk-gib` or `--hours` as needed. Do not bypass the concurrency limit with multiple roots to start additional simultaneous jobs. A fresh root can preserve prior completed runs: `scripts/process-ebd --root ../../outputs/ebd_jobs_next start CO`.
 
-Each geography has independent state and stage folders. Resume verifies completed extraction/aggregation and restarts an interrupted stage in a new folder. Missing mappings for named species still stop with a report rather than guessing. An eBird `form` explicitly identified as `Genus [undescribed form]` has no named species identity: it is excluded from species detections, with its ID, names, reason and row count recorded in `taxonomy-exclusions.json` and the aggregation report. Its checklist effort remains included. This rule does not silently exclude ordinary forms, subspecies or unresolved named species. The private extracts and reconciliation files must not be published. Status's `completed.export.package` identifies the package directory.
+Each geography has independent state and stage folders. Resume verifies completed extraction/aggregation and restarts an interrupted stage in a new folder. Missing mappings for named species still stop with a report rather than guessing. Under policy `source-taxonomy-v3`, an eBird `form` explicitly identified as `Genus [undescribed form]`, `Genus [undescribed Amazonian form]` (or another descriptive qualifier), or `Genus epithet [unrecognized species]` has no supported named species identity: it is excluded from species detections, with its ID, names, reason and row count recorded in `taxonomy-exclusions.json` and the aggregation report. Its checklist effort remains included. This rule does not silently exclude ordinary forms, subspecies or unresolved named species. The private extracts and reconciliation files must not be published. Status's `completed.export.package` identifies the package directory.
 
 ### Recover a failed extraction without writing it again
 
@@ -45,10 +45,22 @@ that still require lookup; it does not perform the foreign-parent search.
 Without `--check-only`, `recover` starts a managed background job. It first repeats
 that validation, then resolves any remaining **named** species parents against the
 original partitions, stopping the search once all are found. It does not search
-for a described parent for the excluded undescribed form. It publishes new
+for a described parent for excluded undescribed or explicitly unrecognized forms. It publishes new
 metadata, marks extraction complete, and proceeds to aggregation/export and the
 shared photo queue automatically. Aggregation may still need its normal foreign
 sampling reconciliation; recovery does not bypass that correctness check.
+
+Brazil's November 30 failure contains `Synallaxis [undescribed Amazonian form]`
+and `Phaethornis maranhaoensis [unrecognized species]`, both source category `form`.
+The latter has reason `unrecognized_form_without_species_identity`; undescribed
+forms retain reason `undescribed_form_without_species_identity`. Named species
+and ordinary forms still fail if their parent cannot be resolved. For that job:
+
+```sh
+scripts/process-ebd recover BR --check-only
+scripts/process-ebd recover BR
+scripts/process-ebd status BR
+```
 
 The compressed extracts are never copied, linked, overwritten or deleted. New
 metadata goes in a `recover_extract-*` attempt folder and a new manifest at the
