@@ -1208,3 +1208,21 @@ reverse metrics migrations or delete tables as a rollback. Do not stop the app.
 The droplet is a shared scheduling dependency: an outage delays staging cleanup
 as well as production cleanup. Journal disk caps and TD-004 log-rotation follow-up
 apply to these services too.
+
+### Production session maintenance (alpha.10)
+
+`aviquiz-session-cleanup.timer` runs each minute alongside the two metrics timers.
+Use `systemctl show aviquiz-session-cleanup.service -p Result -p ExecMainStatus`
+and `journalctl -u aviquiz-session-cleanup.service -n 10 --no-pager`. Healthy runs
+report only examined/revoked counts; zero is normal. The service must retain
+`SupplementaryGroups=aviquiz-auth`, as does the app. If the app works but session
+maintenance fails at initialization, compare that group and protected runtime-file
+access before changing credentials. The unit template is committed under deploy/.
+Never print the EnvironmentFile or key material. Do not replace the installed app
+service with a template that loses its Roles Anywhere group/drop-ins.
+
+After the production move from legacy tokens to server sessions, users sign in
+again once. This creates the opaque cookie shared by same-origin tabs. Browser
+statistics are neither erased nor automatically imported by deployment. Key files
+must remain deployment-specific; no new AWS key or Cognito account change was
+performed for this promotion.

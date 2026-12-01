@@ -1204,3 +1204,71 @@ staging timer run logged success with deleted 0; both timers were enabled/active
 and production still reported its expected missing-runner condition. The protected
 staging configuration remains root-owned 0600. Consent is still required before
 client emission; dashboard time ranges exclude the current incomplete UTC day.
+
+## Production promotion - December 1, 2026: alpha.10
+
+Owner-approved staging version **66** was promoted to main unchanged at
+`45ade86b513eaa289e9d632d083f0e1d3ec6865c`, **v0.2.0-alpha.10**. The original
+November 30 packaging date remains unchanged. Production is now
+`/srv/aviquiz/releases/aviquiz-5fc643d92b06ff53`; rollback code remains
+`/srv/aviquiz/releases/aviquiz-50164aca9ab18e7e` (alpha.7). Staging is unchanged.
+The rebuilt Worker exactly matches the staged Worker bytes (SHA-256
+`24f0aef7b38da3c4f468b89b91b6cda371a7dbc2429968b517f4da2e0c42b607`).
+Transport archive SHA-256:
+`29b3d0379db467a75227ae80a91d624440b39adf222cc4b70c125f6e26c3aef9`
+(6,576,171 bytes). Locked production dependencies were installed separately;
+npm reported no vulnerabilities. Serving remains the existing private Spaces
+revision `a0cfe40c46fc0ae4a808e2c09c277700bb5d11da77039bfecba45c81fea558cd`.
+No geography/photo catalog update or new Spaces upload was required.
+
+Packaging exception: the earlier alpha.10 staging preparation mistakenly created
+a lightweight tag. The existing tag was preserved. An isolated operational
+packaging adapter explicitly verified its exact approved commit, pushed main,
+currentTag, November 30 date and byte-identical staged Worker, while recording
+this exception instead of misreporting an annotated-tag check. No application
+source changed during packaging. Future releases must use annotated tags and the
+normal unmodified guard; do not generalize or silently repeat this exception.
+
+Native backup before migrations:
+`/root/aviquiz-backups/pre-alpha10-2026-12-01T10-22-58.221Z.dump`, 117,116 bytes,
+SHA-256 `cf38e625d141e90c13b0c212a53bac52ec355e77cf855e95dbfac3ed62d8ea74`.
+The dump is readable by pg_restore --list. Additive migrations 0005/0006 and
+session/metrics runtime grants succeeded; existing human grants were compared
+before/after and preserved exactly. No new metrics.view grants were added.
+Production sessions use their independently generated key at the protected
+runtime path, with 365-day maximum lifetime; legacy tokens are not imported.
+Production-only METRICS_ENABLED=true was activated after a successful cleanup
+check. Consent is still required, with no automatic historical backfill.
+
+Session cleanup uses the committed `deploy/aviquiz-session-cleanup.service` and
+`.timer`, every minute at second 40 plus jitter. It requires the same
+`SupplementaryGroups=aviquiz-auth` as the application because its environment
+initialization reads protected runtime configuration. Support commits
+`37be44baa37d00c9de9cb71773e0409d3ccf7df8` and
+`46c957e` install this infrastructure and the checked-file-handle staging helper;
+they do not change the approved application commit. All three timers (production
+metrics, production sessions, staging metrics) passed their oneshots and remained
+active. Production uses guaranteed systemd scheduling, not activity-only cleanup.
+
+The historical PR CodeQL annotations concerned the separate staging helper:
+intentional credential-file data sent only to its fixed staging origin, and a
+stat/read race corrected by opening once, fstat/read on the same handle. That
+helper is outside the production application package. Main CodeQL and Security
+checks completed successfully. General code-scanning alert enumeration was not
+available to this token (HTTP 403); this receipt does not assert account-wide
+absence of alerts.
+
+Verified isolated smoke server, 18 exact seasonal comparisons, 126 unchanged
+public annotations, bilingual pages/release ordering, guest restrictions,
+server-session public configuration and encrypted local login transaction (no
+provider contact), runtime Spaces access and mobile consent/navigation. Browser
+checks declined analytics, sent no synthetic adoption events and took no captures.
+No error-priority app journal entries appeared in the final activation window.
+Private receipts are in `outputs/releases/alpha10-production-20261201/` outside Git.
+
+Rollback: under the deployment lock restore the alpha.7 symlink and the protected
+`/etc/aviquiz/aviquiz.env.pre-alpha10` copy, restart, then verify health. Keep the
+additive schema, key backup and native dump; do not restore the database over
+subsequent user activity. Old-code cleanup services skip their missing-runner
+conditions; retain staging cleanup. Existing server sessions require a separate
+revocation/retention decision if reverting to legacy authentication.
