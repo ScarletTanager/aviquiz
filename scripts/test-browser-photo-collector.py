@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import socket
+import signal
 import subprocess
 import sys
 import tempfile
@@ -112,6 +113,35 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(state['phase'],'login_browser_error');self.assertEqual(state['code'],'AQ-COLLECT-001')
         self.assertFalse(state['running']);self.assertNotIn('private fixture detail',text)
         with open(str(args.db)+'.lock','a') as probe:fcntl.flock(probe,fcntl.LOCK_EX|fcntl.LOCK_NB)
+
+    def test_server_error_text_is_not_a_verified_empty_catalog(self):
+        for message in ['Service temporarily unavailable','An error has occurred. Please try again later.','Error loading results','Something went wrong']:
+            snapshot=dict(self.snapshot,rows=[],photoCount=0,text=message+'\n0 results')
+            with self.subTest(message=message),self.assertRaises(m.CatalogTemporarilyUnavailable):m.payload(snapshot,self.job,self.c)
+        self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+
+    def test_failed_catalog_data_response_rejects_false_zero_results(self):
+        with socket.socket(socket.AF_UNIX) as server:
+            args=types.SimpleNamespace(output=self.root,manual_verification=True,max_requests=1,interval=30)
+            runner=m.Runner(args,self.c,server);snapshot=dict(self.snapshot,rows=[],text='0 results',photoCount=None)
+            response=types.SimpleNamespace(url='https://media.ebird.org/api/search?private=value',request=types.SimpleNamespace(resource_type='fetch'),status=503,headers={'retry-after':'3600'})
+            class Page:
+                def on(self,event,callback):self.callback=callback
+                def goto(self,*args,**kwargs):return types.SimpleNamespace(status=200,headers={})
+                def evaluate(self,_):return snapshot
+                def wait_for_function(self,*args,**kwargs):self.callback(response)
+            runner.collect(Page())
+            self.assertEqual(runner.state['phase'],'server_error');self.assertEqual(runner.state['http_status'],503)
+            self.assertEqual(runner.state['code'],'AQ-COLLECT-003')
+            self.assertGreater(self.c.execute('select retry_at from browser_photo_control').fetchone()[0],time.time()+3500)
+            self.assertEqual(m.seasonal.plan(self.c,1)[0]['quarter'],1)
+            self.assertFalse((self.root/'norcar-q1.json').exists())
+            self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+            runner.data_failure=None
+            runner.observe_response(types.SimpleNamespace(url='https://other.example/api',request=response.request,status=503,headers={}))
+            self.assertIsNone(runner.data_failure)
+            runner.observe_response(types.SimpleNamespace(url=response.url,request=types.SimpleNamespace(resource_type='image'),status=503,headers={}))
+            self.assertIsNone(runner.data_failure)
 
     def test_zero_results_without_facet_badge(self):
         for message in ['0 results','0 Results Found','0 matching results','0\nresults','No matching results found.']:
@@ -339,6 +369,61 @@ class CollectorTests(unittest.TestCase):
                 self.assertTrue(any(c['name']=='offline_fixture' and c['value']=='ok' for c in browser.cookies(m.LOGIN_URL)))
         self.assertEqual(visits,[m.LOGIN_URL]);self.assertEqual(args.db.read_bytes(),original)
         self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+
+    @unittest.skipUnless(os.environ.get('AVIQUIZ_BROWSER_TESTS') == '1', 'Opt-in offline catalog data failure integration test')
+    def test_real_browser_failed_data_fetch_does_not_ingest_zero_results(self):
+        from playwright.sync_api import sync_playwright
+        with socket.socket(socket.AF_UNIX) as server, sync_playwright() as pw:
+            with pw.chromium.launch() as browser:
+                page=browser.new_page()
+                def route_request(route):
+                    if route.request.resource_type=='document':
+                        route.fulfill(body='<title>Media Search - Macaulay Library and eBird</title><p id="results">Loading</p><script>fetch("/api/search").then(()=>document.querySelector("#results").textContent="0 results")</script>',content_type='text/html')
+                    elif route.request.resource_type=='fetch':route.fulfill(body='Unavailable',status=503)
+                    else:route.abort()
+                page.route('**/*',route_request)
+                runner=m.Runner(types.SimpleNamespace(output=self.root,manual_verification=True,interval=30,max_requests=1),self.c,server)
+                runner.collect(page)
+                self.assertEqual(runner.state['phase'],'server_error');self.assertEqual(runner.state['http_status'],503)
+                self.assertEqual(m.seasonal.plan(self.c,1)[0]['quarter'],1)
+                self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+
+    @unittest.skipUnless(os.environ.get('AVIQUIZ_BROWSER_TESTS') == '1', 'Opt-in offline Ctrl-C login shutdown test')
+    def test_login_ctrl_c_shuts_down_without_driver_exception(self):
+        ready=self.root/'fixture-ready';output=self.root/'login-interrupt'
+        common='import importlib.util,types,pathlib,contextlib\nspec=importlib.util.spec_from_file_location("collector",'+repr(str(pathlib.Path(m.__file__).resolve()))+');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)\nargs=types.SimpleNamespace(db=pathlib.Path('+repr(str(self.root/'queue.sqlite'))+'),output=pathlib.Path('+repr(str(output))+'),manual_verification=False)\n'
+        child=self.root/'login-child.py'
+        child.write_text(common+"""
+from playwright.sync_api import sync_playwright
+@contextlib.contextmanager
+def factory(_):
+    with sync_playwright() as pw:
+        with pw.chromium.launch_persistent_context(str(args.output/'browser-profile'),headless=True,handle_sigint=False,handle_sigterm=False,handle_sighup=False) as browser:
+            page=browser.pages[0];page.route('**/*',lambda r:r.fulfill(body='<title>Offline login</title>',content_type='text/html'))
+            original=page.goto
+            def goto(*a,**k):
+                response=original(*a,**k)
+                pathlib.Path("""+repr(str(ready))+""").write_text('ready')
+                return response
+            page.goto=goto
+            yield browser
+m.login(args,context_factory=factory)
+""")
+        parent=self.root/'login-parent.py';parent.write_text(common+'raise SystemExit(m.launch_login(args,command=['+repr(sys.executable)+','+repr(str(child))+']))\n')
+        process=subprocess.Popen([sys.executable,str(parent)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)
+        try:
+            deadline=time.time()+30
+            while not ready.exists() and process.poll() is None and time.time()<deadline:time.sleep(.05)
+            self.assertTrue(ready.exists(),'Offline login fixture failed to open')
+            os.killpg(process.pid,signal.SIGINT)
+            stdout,stderr=process.communicate(timeout=20)
+            self.assertEqual(process.returncode,0,stderr);self.assertNotIn('Future exception',stderr);self.assertNotIn('Login browser failed',stderr)
+            state=json.loads((output/'collector-status.json').read_text());self.assertEqual(state['phase'],'login_browser_closed');self.assertFalse(state['running'])
+        finally:
+            if process.poll() is None:
+                try:m.send_control(self.root/'queue.sqlite','stop')
+                except OSError:pass
+                process.terminate();process.wait(timeout=10)
 
     @unittest.skipUnless(os.environ.get('AVIQUIZ_BROWSER_TESTS') == '1', 'Opt-in offline CLI lifecycle test')
     def test_cli_start_status_stop_and_restart_preserve_queue(self):

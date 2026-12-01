@@ -464,3 +464,13 @@ The frozen API parity check also accepts `EBD_STORAGE=spaces` and the same
 adapter against a pre-migration receipt, then close the client. This validates quiz
 behavior over Spaces without changing the active application or involving its
 relational database.
+
+### Revisit photo coverage gaps
+
+After the collector completes, `scripts/collect-photos audit` reports coverage
+gaps from the shared queue, including partial/no-results/review quarters and
+missing quarter jobs. Read-only audit works during collection. Stop collection
+before `scripts/collect-photos audit --retry-gaps`; it prepares retries without
+fetching photos, removing assets or clearing Cornell cooldowns/blocks. Start the
+normal collector afterwards. Filters and incident-window examples are in
+[RUNBOOK.md: Audit coverage and retry gaps](../RUNBOOK.md#audit-coverage-and-retry-gaps).

@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 spec = importlib.util.spec_from_file_location('seasonal', pathlib.Path(__file__).with_name('seasonal-photo-metadata.py'))
 seasonal = importlib.util.module_from_spec(spec)
@@ -26,6 +27,16 @@ HOST = 'media.ebird.org'
 COOLDOWN = 1800
 LOGIN_URL = 'https://media.ebird.org/catalog'
 SIGN_IN_REQUIRED = re.compile(r'sign[ -]?in\s+to\s+filter\s+by\s+date', re.I)
+
+
+SERVER_ERROR = re.compile(r"^\s*(?:(?:the )?service (?:is )?(?:temporarily )?unavailable|(?:an? )?error (?:has )?occurred|(?:an? )?error (?:loading|fetching) (?:the )?(?:results|media|catalog)|something went wrong|(?:we (?:are|are currently) )?(?:unable|failed) to load (?:the )?(?:results|media|catalog)|internal server error)\b", re.I | re.M)
+
+
+class CatalogTemporarilyUnavailable(ValueError):
+    def __init__(self, status=None, delay=COOLDOWN):
+        super().__init__('Catalog service unavailable; result metadata was not accepted')
+        self.status=status
+        self.delay=delay
 
 
 class CatalogSignInRequired(ValueError):
@@ -99,6 +110,8 @@ def empty_catalog(snapshot):
 def payload(snapshot, job, c):
     if snapshot['catalogUrl'] != job['url']:
         raise ValueError('Catalog navigation did not reach the requested filters')
+    if SERVER_ERROR.search(snapshot.get('text','')):
+        raise CatalogTemporarilyUnavailable()
     if sign_in_required(snapshot):
         raise CatalogSignInRequired('Date filtering requires sign-in; run scripts/collect-photos login, then restart collection')
     if 'Media Search' not in snapshot['title']:
@@ -187,6 +200,7 @@ class Runner:
         self.args, self.c, self.server = args, c, server
         self.stopping = False
         self.requests = 0
+        self.data_failure = None
         self.state = dict(pid=os.getpid(), running=True, phase='starting', requests=0,
                           manual_verification=getattr(args, 'manual_verification', False), mode='collection')
 
@@ -213,6 +227,32 @@ class Runner:
         while not self.stopping and time.time() < until:
             time.sleep(min(0.25, max(0, until - time.time())))
 
+    def observe_response(self, response):
+        # Inspect only first-party data-response status, never bodies, cookies,
+        # request headers or URLs in logs. Image/font failures are not catalog data.
+        try:
+            host=urllib.parse.urlsplit(response.url).hostname or ''
+            first_party=host=='ebird.org' or host.endswith('.ebird.org') or host=='macaulaylibrary.org' or host.endswith('.macaulaylibrary.org')
+            if first_party and response.request.resource_type in ('xhr','fetch') and (response.status==429 or response.status>=500):
+                delay=COOLDOWN
+                try:delay=max(COOLDOWN,retry_after(response.headers.get('retry-after'),time.time()))
+                except Exception:pass  # The failed status remains evidence even if headers disappear.
+                self.data_failure=CatalogTemporarilyUnavailable(response.status,delay)
+        except Exception:
+            # A response destroyed during navigation supplies no new evidence.
+            pass
+
+    def guard_catalog(self, snapshot):
+        if self.data_failure:raise self.data_failure
+        if SERVER_ERROR.search(snapshot.get('text','')):raise CatalogTemporarilyUnavailable()
+
+    def unavailable(self, job, error):
+        with self.c:
+            self.c.execute('update browser_photo_control set retry_at=? where id=1',(time.time()+max(COOLDOWN,error.delay),))
+        n=record_failure(self.c,job)
+        self.report('rate_limited' if error.status==429 else 'server_error',code='AQ-COLLECT-003',http_status=error.status,failures=n,
+                    reason='Catalog service/data request failed; no photo or empty-result evidence saved. Backoff applies.')
+
     def handle_challenge(self, page, job):
         record_challenge(self.c, time.time())
         if not getattr(self.args, 'manual_verification', False):
@@ -235,7 +275,11 @@ class Runner:
                                rows=len(snapshot.get('rows', [])), photo_count=snapshot.get('photoCount'), loading=bool(snapshot.get('loading')), empty_message=bool(EMPTY_RESULT.search(snapshot.get('text', ''))))
                 if not challenge(snapshot['title'] + '\n' + snapshot['text']):
                     try:
+                        self.guard_catalog(snapshot)
                         payload(snapshot, job, self.c)
+                    except CatalogTemporarilyUnavailable as exc:
+                        self.unavailable(job,exc)
+                        return False
                     except CatalogSignInRequired:
                         self.stopping = True
                         self.report('sign_in_required', reason='Date filtering requires sign-in. Run scripts/collect-photos login, then restart collection.')
@@ -268,6 +312,7 @@ class Runner:
 
     def collect(self, page):
         manual_recovery = getattr(self.args, 'manual_verification', False)
+        if hasattr(page,'on'):page.on('response',self.observe_response)
         while not self.stopping and (not self.args.max_requests or self.requests < self.args.max_requests):
             host = self.c.execute('select * from browser_photo_control where id=1').fetchone()
             # Explicit manual restart allows one visit for the owner to verify
@@ -292,6 +337,7 @@ class Runner:
             with self.c:
                 self.c.execute('update browser_photo_control set last_request=? where id=1', (time.time(),))
             self.report('collecting', species=job['species'], quarter=job['quarter'])
+            self.data_failure = None
             response = None
             navigation_error = False
             try:
@@ -323,6 +369,7 @@ class Runner:
                     if not self.handle_challenge(page, job):
                         continue
                     snapshot = page.evaluate(EXTRACT)
+                self.guard_catalog(snapshot)
                 evidence = payload(snapshot, job, self.c)
                 atomic(self.args.output / (job['species'] + '-q' + str(job['quarter']) + '.json'), evidence)
                 result = seasonal.ingest(self.c, evidence)
@@ -335,14 +382,23 @@ class Runner:
                 report = seasonal.export(self.c, self.args.output)
                 self.report('saved', result=result, coverage=report)
             except Exception as exc:
+                if isinstance(exc,CatalogTemporarilyUnavailable):
+                    self.unavailable(job,exc)
+                    continue
                 latest = page.evaluate(EXTRACT)
+                try:self.guard_catalog(latest)
+                except CatalogTemporarilyUnavailable as error:
+                    self.unavailable(job,error)
+                    continue
                 if isinstance(exc, CatalogSignInRequired) or sign_in_required(latest):
                     self.report('sign_in_required', reason='Date filtering requires sign-in. Run scripts/collect-photos login, then restart collection.')
                     return
                 if challenge(latest['title'] + '\n' + latest['text']):
                     if self.handle_challenge(page, job):
                         # Save the now-verified page without another navigation.
-                        evidence = payload(page.evaluate(EXTRACT), job, self.c)
+                        snapshot=page.evaluate(EXTRACT)
+                        self.guard_catalog(snapshot)
+                        evidence = payload(snapshot, job, self.c)
                         atomic(self.args.output / (job['species'] + '-q' + str(job['quarter']) + '.json'), evidence)
                         result = seasonal.ingest(self.c, evidence)
                         self.report('saved', result=result, coverage=seasonal.export(self.c, self.args.output))
@@ -428,7 +484,7 @@ def run(args):
 def login_context(args):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
-        with pw.chromium.launch_persistent_context(str(args.output / 'browser-profile'), headless=False, accept_downloads=False) as browser:
+        with pw.chromium.launch_persistent_context(str(args.output / 'browser-profile'), headless=False, accept_downloads=False, handle_sigint=False, handle_sigterm=False, handle_sighup=False) as browser:
             yield browser
 
 
@@ -467,8 +523,9 @@ def login(args, *, context_factory=login_context):
                             # Keep any remaining browser tabs available to the owner.
                             if not browser.pages:break
             except Exception as exc:
-                runner.report('login_browser_error',code='AQ-COLLECT-001',error_kind=type(exc).__name__,reason='Login browser could not remain open; no collection was attempted.')
-                raise SystemExit('Login browser failed; no collection was attempted. Close any other browser using this dedicated profile before retrying.') from None
+                if not runner.stopping:
+                    runner.report('login_browser_error',code='AQ-COLLECT-001',error_kind=type(exc).__name__,reason='Login browser could not remain open; no collection was attempted.')
+                    raise SystemExit('Login browser failed; no collection was attempted. Close any other browser using this dedicated profile before retrying.') from None
             finally:
                 runner.state['running']=False
                 if runner.state['phase']=='login_browser_error':runner.report('login_browser_error')
@@ -478,9 +535,25 @@ def login(args, *, context_factory=login_context):
                 sockpath.unlink(missing_ok=True)
 
 
+def launch_login(args, *, command=None):
+    # Keep browser/driver out of the terminal's signal group. Ctrl-C goes to
+    # this small foreground controller, which requests a graceful browser close.
+    command=command or [sys.executable,str(pathlib.Path(__file__).resolve()),'_login','--db',str(args.db),'--output',str(args.output)]
+    child=subprocess.Popen(command,stdin=subprocess.DEVNULL,start_new_session=True)
+    try:return child.wait()
+    except KeyboardInterrupt:
+        print('Closing login browser normally; saved profile and queue are preserved.',flush=True)
+        # Signal only this helper, never an unrelated collector at the same socket.
+        if child.poll() is None:child.terminate()
+        try:child.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            child.terminate();child.wait(timeout=10)
+        return 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command', choices=['run', 'start', 'stop', 'status', 'login'])
+    p.add_argument('command', choices=['run', 'start', 'stop', 'status', 'login', 'audit', '_login'])
     p.add_argument('--db', type=pathlib.Path, default=seasonal.worker.DEFAULT)
     p.add_argument('--output', type=pathlib.Path)
     p.add_argument('--seed', type=pathlib.Path, help='Optional catalog for a new queue')
@@ -488,6 +561,13 @@ def main():
     p.add_argument('--max-requests', type=int, default=0, help='0 runs until pending jobs finish or collection blocks')
     p.add_argument('--visible', action='store_true', help='Show the dedicated browser instead of headless mode')
     p.add_argument('--manual-verification', action='store_true', help='Show browser and wait for human challenge completion; never solves challenges automatically')
+    p.add_argument('--retry-gaps',action='store_true',help='Audit: requeue selected incomplete quarters; no collection starts')
+    p.add_argument('--species',action='append',help='Audit: restrict to species code; repeatable')
+    p.add_argument('--quarter',type=int,action='append',choices=range(1,5),help='Audit: restrict to quarter; repeatable')
+    p.add_argument('--states',help='Audit: comma-separated job states')
+    p.add_argument('--checked-since',help='Audit: last-checked ISO date/time; UTC unless offset supplied')
+    p.add_argument('--limit',type=int,help='Audit: maximum retry candidates to requeue')
+    p.add_argument('--show',type=int,default=20,help='Audit: maximum gap details displayed; does not limit requeueing')
     args = p.parse_args()
     if args.manual_verification:
         args.visible = True
@@ -495,7 +575,22 @@ def main():
     args.output = (args.output or args.db.parent / 'seasonal').resolve()
     if args.interval < 30 or args.max_requests < 0:
         p.error('Interval must be at least 30 seconds and max-requests nonnegative')
+    if args.command=='audit':
+        spec=importlib.util.spec_from_file_location('photo_audit',pathlib.Path(__file__).with_name('photo-catalog-audit.py'))
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        try:
+            result=module.audit(args.db,retry=args.retry_gaps,species=args.species,quarters=args.quarter,
+                                states=[s.strip() for s in args.states.split(',')] if args.states else None,since=args.checked_since,limit=args.limit,show=args.show)
+            print(json.dumps(result,indent=2))
+        except (ValueError,OSError,sqlite3.Error) as exc:
+            reason=str(exc) if isinstance(exc,module.AuditInputError) else 'Database/schema or filesystem operation failed; check path and permissions'
+            print(json.dumps(dict(code='AQ-COLLECT-002',operation='photo.audit_requeue' if args.retry_gaps else 'photo.audit',reason=reason,error_kind=type(exc).__name__,sqlite_code=getattr(exc,'sqlite_errorname',None))),file=sys.stderr)
+            raise SystemExit(1) from None
+        return
+    if args.retry_gaps or args.species or args.quarter or args.states or args.checked_since or args.limit or args.show!=20:
+        p.error('Audit filters and --retry-gaps require the audit command')
     if args.command in ('stop', 'status'):
+
         try:
             print(json.dumps(dict(send_control(args.db, args.command), checkpoint=checkpoint(args.db)), indent=2))
         except (OSError, ValueError):
@@ -503,9 +598,11 @@ def main():
             state = json.loads(path.read_text()) if path.exists() else {}
             print(json.dumps(dict(state, running=False, note='No responding collector', checkpoint=checkpoint(args.db)), indent=2))
         return
-    if args.command == 'login':
+    if args.command == '_login':
         login(args)
         return
+    if args.command == 'login':
+        raise SystemExit(launch_login(args))
     if args.command == 'run':
         run(args)
         return

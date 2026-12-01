@@ -104,3 +104,20 @@ browser owns that profile, the browser environment exists and a GUI is available
 Read status mode/phase/error_kind; never collect browser credentials or raw OAuth
 URLs for diagnosis. No queue processing or automatic login retry occurs. See
 RUNBOOK.md, “Sign in to the dedicated collection browser”.
+
+### `AQ-COLLECT-002`: photo audit/requeue failed
+
+Check the safe reason/error_kind and optional SQLite code. Verify the absolute
+queue DB path, expected schema and filter values. Write mode requires collection
+and login mode to release the queue lock. No partial batch is committed; restore
+access or correct filters and rerun the audit. Do not reset access-control rows.
+See RUNBOOK.md, “Audit coverage and retry gaps”.
+
+### `AQ-COLLECT-003`: catalog service/data unavailable
+
+A failed catalog data response or visible provider error prevented accepting photo
+or zero-result evidence. The main HTML document can still have HTTP 200. Observe
+its saved backoff (at least 30 minutes, extended by Retry-After) and bounded failed
+attempts. Requeue selected underfilled review/empty/partial jobs through the audit
+workflow after upstream health improves. Do not fabricate dates or clear host
+blocks. No raw provider body, credential-bearing URL or headers are logged.

@@ -681,6 +681,86 @@ requests. Offline extraction/CLI tests passed, but unattended Cornell access has
 not been established for this separate Chromium profile. No cookies were copied
 from the interactive browser and no bypass was attempted.
 
+#### Audit coverage and retry gaps
+
+The ordinary collector processes only pending species/quarter jobs; terminal
+`no_results`, `partial` and `needs_review` gaps are not retried just by restarting.
+Use the local audit CLI to inspect actual dated-photo coverage against each
+quarter job's target (normally two). It counts canonical photo_assets records,
+not undated legacy references, and also detects species missing quarter jobs.
+
+```sh
+scripts/collect-photos audit
+scripts/collect-photos audit --show 0
+scripts/collect-photos audit --species lesrhe2 --quarter 1
+scripts/collect-photos audit --states no_results --checked-since '2026-12-01T00:00:00-05:00'
+```
+
+Default audit is a read-only SQLite snapshot: it makes no Cornell requests,
+starts no browser, changes no jobs and is permitted while collection is running.
+The report includes total/covered/gap quarters, species_with_gaps, gaps_by_state,
+selected_gap_quarters and retry_candidates. `gaps` shows the first 20 selected
+rows; `--show N` changes displayed detail only, not retry scope. Each row includes
+species code/name, quarter, dated-photo count/target, state, prior failures and
+last_checked. Counts are per species/quarter, not unique species. No query can
+reliably tell whether an old verified zero result was a genuine gap or a server
+incident if that distinction was not recorded; treat incident-era gaps as retry
+candidates, not proof that Cornell had photos then.
+
+To prepare retries, first stop collection and close any login helper, then:
+
+```sh
+scripts/collect-photos stop
+scripts/collect-photos audit --retry-gaps
+# Or requeue just suspected empty results from an incident window:
+scripts/collect-photos audit --retry-gaps --states no_results --checked-since '2026-12-01T00:00:00-05:00'
+# Or a bounded batch of selected terminal gaps:
+scripts/collect-photos audit --retry-gaps --states no_results,partial,needs_review --limit 25
+scripts/collect-photos start --manual-verification
+```
+
+Choose ONE retry-preparation command, not all three unless deliberately intended.
+Retry preparation only requeues; the normal collector performs the network work
+at its existing serial pace. --species and --quarter are repeatable. --states is
+a comma-separated selection. --checked-since is inclusive, accepts ISO dates or
+times, and assumes UTC when no offset is given. It filters the last successful
+metadata check, not the time of an unrecorded failed request: failed pending or
+review jobs with null/older last_checked will not match an incident-date filter.
+--limit limits the retry batch; --show does not. Retry candidates are ordered by
+taxonomy, species code and quarter. A default audit's candidate count previews
+what the corresponding retry call would prepare, unless the queue changes.
+
+Explicit retry uses the same exclusive queue lock as collection/login and one
+SQLite write transaction. It resets selected underfilled terminal jobs to pending
+and clears their per-quarter failed-attempt counters; already-pending failed jobs
+can have their exhausted attempt history reset too. Fresh pending jobs need no
+reset. Missing quarter rows are inserted. Covered quarters are never requeued,
+even when their state label is stale. Existing assets, exact dates, credits,
+species photo arrays, last_checked/source evidence, access cooldowns, host blocks
+and challenge counts are preserved. A retry failure rolls back the whole batch.
+A private photo_audit_requeues table records run_id, previous state/failures and
+coverage, with matching events entries. This local schema addition requires no
+application migration or deployment. Repeating a retry preparation before any
+new failures does not repeatedly reset the same already-pending jobs.
+
+Do not schedule repeated audit/retry loops against known genuine no-results gaps.
+A completed retry can still legitimately yield no_results or partial. Re-audit
+when upstream service health improves or new photos may be available. A blocked
+host still requires the normal manual-verification policy: audit does not bypass
+it. True HTTP 429/5xx, failed first-party catalog XHR/fetch responses, and visible
+service-error messages are rejected rather than saved as empty metadata. They
+retain/establish the normal minimum 30-minute backoff and bounded attempt budget;
+Retry-After can extend it. A catalog can return a successful HTML page while its
+background search API is failing. A previously undiagnosed frontend/provider
+failure without those observable signals may still require human review.
+
+`AQ-COLLECT-002` identifies audit/requeue failure. Read its safe reason/error_kind
+and optional SQLite code, check the absolute DB path/schema and selections, and
+ensure collection/login has released the lock before write mode. `AQ-COLLECT-003`
+identifies catalog service/data failure; wait for the cooldown and inspect known
+provider health. No page bodies, OAuth URLs or headers are logged for either.
+No staging/production deployment is required for this CLI workflow.
+
 #### Sign in to the dedicated collection browser
 
 The date-filtered catalog can require Cornell/eBird sign-in. A normal Chrome
@@ -703,7 +783,8 @@ option if Cornell offers one and you want it. Session-only cookies may not survi
 closing the browser; no tool can promise that the provider's session will persist.
 
 Close all windows of that dedicated browser (or press Ctrl-C in the login
-terminal) when finished. Then start collection separately:
+terminal) when finished. The foreground controller now requests a graceful stop
+of a separate browser-helper process; Ctrl-C is normal closure, not a login failure. Then start collection separately:
 
 ```sh
 scripts/collect-photos start --manual-verification
