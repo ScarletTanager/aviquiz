@@ -1,4 +1,4 @@
-import {readFile,stat,realpath} from 'node:fs/promises';
+import {open,realpath} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 const ORIGIN='https://sandy-colombia-bird-quiz.scarlet-tanager.chatgpt.site';
 export async function remoteCleanup(config,{fetcher=fetch}={}){
@@ -12,8 +12,11 @@ export async function remoteCleanup(config,{fetcher=fetch}={}){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(await realpath(process.argv[1])).href){
  try{
-  const file=process.argv[2],info=await stat(file);
-  if(!info.isFile()||(info.mode&0o037)!==0)throw Error('file_permissions'); // systemd credentials are read-only 0440 inside a private mount.
-  console.log(JSON.stringify(await remoteCleanup(JSON.parse(await readFile(file,'utf8')))));
+  const handle=await open(process.argv[2],'r');let config;
+  try{const info=await handle.stat();
+   if(!info.isFile()||(info.mode&0o037)!==0||info.size>16000)throw Error('file_permissions');
+   config=JSON.parse(await handle.readFile('utf8'));
+  }finally{await handle.close();}
+  console.log(JSON.stringify(await remoteCleanup(config)));
  }catch(error){const reason=['configuration','file_permissions','http','response'].includes(error?.message)?error.message:'request_or_credential_failure';console.error(JSON.stringify({code:'AQ-METRICS-003',message:'Staging metrics cleanup failed. Check protected credentials, staging access, deployment and database.',reason,...(reason==='http'?{status:error.status}:{})}));process.exitCode=1;}
 }

@@ -1,0 +1,28 @@
+[Unit]
+Description=AviQuiz production session retention and revocation cleanup
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/srv/aviquiz/current/server/session-maintenance.mjs
+
+[Service]
+Type=oneshot
+User=aviquiz
+Group=aviquiz
+WorkingDirectory=/srv/aviquiz/current
+EnvironmentFile=/etc/aviquiz/aviquiz.env
+ExecStart=/opt/node24/bin/node /srv/aviquiz/current/server/session-maintenance.mjs
+TimeoutStartSec=45
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=128M
+CPUQuota=20%
+TasksMax=32

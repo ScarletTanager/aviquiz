@@ -1,0 +1,12 @@
+[Unit]
+Description=Run AviQuiz production session cleanup every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:40
+RandomizedDelaySec=5
+AccuracySec=1s
+Persistent=true
+Unit=aviquiz-session-cleanup.service
+
+[Install]
+WantedBy=timers.target
