@@ -21,6 +21,133 @@ At most two jobs per root run concurrently, with default 20 GiB/job, 768 MiB wor
 
 Each geography has independent state and stage folders. Resume verifies completed extraction/aggregation and restarts an interrupted stage in a new folder. Missing mappings for named species still stop with a report rather than guessing. Under policy `source-taxonomy-v3`, an eBird `form` explicitly identified as `Genus [undescribed form]`, `Genus [undescribed Amazonian form]` (or another descriptive qualifier), or `Genus epithet [unrecognized species]` has no supported named species identity: it is excluded from species detections, with its ID, names, reason and row count recorded in `taxonomy-exclusions.json` and the aggregation report. Its checklist effort remains included. This rule does not silently exclude ordinary forms, subspecies or unresolved named species. The private extracts and reconciliation files must not be published. Status's `completed.export.package` identifies the package directory.
 
+### Understanding status, phases and duration
+
+Run `scripts/process-ebd status BR` (or omit BR for all jobs in the selected root).
+For a custom root, put `--root PATH` before `status`. Status is a snapshot, not a
+live display, and does not run extraction or contact Cornell. It currently emits
+JSON, with no overall percentage or estimated completion time.
+
+There are three major stages, in order:
+
+1. **extract**: verify input partitions, select the geography's observation and
+   sampling rows, retain place metadata, and resolve source-native species parents.
+2. **aggregate**: reconcile observations with sampling events, deduplicate shared
+   outings, quarantine inconsistent outings, and build daily effort/detection facts.
+3. **export**: match the current reference taxonomy, generate the shared seasonal
+   serving package, and seed/export the shared photo-metadata queue. This does not
+   fetch photos or deploy anything. Run the photo collector separately.
+
+`recover_extract` replaces extract during recovery. It validates the original
+sources and saved extracts instead of rewriting them, then performs any remaining
+source-taxonomy lookup. It is followed by the normal aggregate/export stages.
+These stages have unequal costs: finishing extraction does **not** mean 33% of
+elapsed work is complete. A small geography can still need large foreign scans.
+
+#### Reading the top-level fields
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `starting`, `running`, `completed`, `failed`, or `stopped`. Status can report `interrupted` when state says running but the geography lock is no longer held. |
+| `phase` | Major stage: extract, recover_extract, aggregate, export, or done. |
+| `completed` | Results of successfully completed stages; an empty object means no stage has been accepted yet, even if large intermediate extracts exist. Recovery records its result under `completed.extract`. |
+| `stage_directory` | Current attempt's files, progress and any error.log. Failed attempts are retained. |
+| `started_at` | Unix timestamp in seconds for the current worker attempt, reset by recovery/restart. |
+| `finished_at` | Timestamp of a terminal attempt. Currently an old value can survive restart/recovery: while status is running, ignore it. |
+| `pid` | Worker supervisor process, not necessarily the subprocess doing the expensive stage. |
+| `error` | Failure summary; read the complete referenced error.log for its cause. |
+| `progress` | Latest available stage detail, loaded from progress.json or the aggregation manifest.json. It is not an independent job-completion indicator. |
+| `config.seconds` | Runtime budget, not a duration prediction or remaining-time estimate. |
+
+Use top-level status/phase/completed to judge completion; the last progress record
+may still describe an earlier operation. `updated_at` values are UTC timestamps.
+Extraction/recovery progress is throttled to approximately two seconds at explicit
+checkpoints; aggregation uses approximately ten seconds at its checkpoints.
+Those are **not guaranteed heartbeat intervals**. Checksums, database statements,
+final packaging and other operations can run between checkpoints with no update.
+
+#### Extract and recovery progress.phase
+
+| Value | Work underway | Useful counters and limits |
+| --- | --- | --- |
+| `verifying_source` | SHA-256 verification of a compressed source or output file. Can recur before/after other work. | `source` is the file basename; `bytes_read` counts compressed file bytes for this verification. Compare with that exact file's size for a local percentage. |
+| `extracting_sampling` | Scan selected sampling inputs and write in-scope event rows. | `rows_scanned` and `rows_retained` are cumulative within this data-kind pass; `source` identifies the current file. `compressed_bytes` is an approximate read position, including buffering. |
+| `extracting_observations` | Scan selected observation inputs, record taxonomy and write in-scope observations. | Same counters, reset for the observations pass. Retained/scanned is selection yield, **not** percent complete. |
+| `validating_recovery_source` | Verify original inputs and compute the expected ordered projection. | `kind` identifies sampling or observations. Scanned/retained counters apply to this kind's selected-source pass. |
+| `validating_recovered_extract` | Read the saved compressed extract fully and compare its projected content/row count against the source. | `kind`, `rows_scanned`, `expected_rows`: rows_scanned / expected_rows is a useful percentage of this particular validation pass. |
+| `resolving_source_taxonomy` | Search other source partitions for named parent-species identities missing locally. | `source` is the other geography currently scanned; `rows_scanned` resets for each partition. `unresolved_species` is the number still missing, not an estimate of time remaining. |
+| `exporting` | Export-stage place iteration (see below). | This is a separate major stage, not part of extraction. |
+
+For example, a **BR** job with `source: US-AZ` is still processing Brazil. It is
+looking in Arizona's immutable source partition for a taxonomy parent record;
+it is not adding Arizona sightings to Brazil. A foreign source may also appear
+in checksum verification, where the basename alone is less specific.
+
+The taxonomy search stops when all required parents are found. It can scan many
+partitions, including large ones, before finding the last parent. A counter can
+remain at two unresolved species for hours while rows_scanned continues to rise.
+If a required named parent is never found, this stage fails with a report; it does
+not guess an identification. Explicit undescribed/unrecognized placeholders are
+excluded by the documented taxonomy policy rather than searched indefinitely.
+
+#### Aggregate progress.phase
+
+Aggregation exposes cumulative `progress.metrics`; the counters remain present
+in later phases and are not reset to indicate a new overall percentage.
+
+| Value | Work underway | Useful progress signal |
+| --- | --- | --- |
+| `sampling` | Load/check the geography's sampling events and eligibility. | `metrics.sampling_rows` versus the completed extract manifest's sampling row count. |
+| `deduplicate_outings` | Index events and combine shared submissions into independent outings; flag conflicting local metadata. | SQL/index work; no reliable intermediate percentage. |
+| `cross_region_shared_groups` | Verify/scan foreign sampling partitions to detect duplicated event IDs and conflicting shared groups. | `metrics.external_sampling_rows_checked` grows across foreign sources. It is not a count of local observations; current status has no denominator/source-completion list. Initial checksum verification may leave it unchanged. |
+| `observations` | Match observations to events, apply taxonomy/approval rules, deduplicate outing/species detections, and quarantine inconsistent outings. | `metrics.observation_rows` versus the completed extract manifest's observation row count. Final reconciliation/quarantine SQL follows the scan under the same phase. |
+| `place_membership` | Associate valid outings with supported region levels and public hotspots. | No explicit processed/total counter; other metrics can remain unchanged. |
+| `daily_effort` | Group valid outings into daily effort/denominator facts by place. | SQL aggregation; no intermediate percentage. |
+| `daily_detections` | Group detections into daily place/species facts. | SQL aggregation; no intermediate percentage. |
+| `integrity_checks` | Check database integrity, foreign keys and detection/effort consistency. | No intermediate percentage. |
+| `seasonal_validation` | Run representative seasonal species queries to validate the resulting facts. | No intermediate percentage. |
+
+`progress.elapsed_seconds`, when present, is time since **aggregation** started,
+not the entire job. Completion publishes analysis-report.json and daily.sqlite;
+status then advances to export. The report includes elapsed time, peak memory,
+row counts, outcomes and exclusions. Large reconciliation files remain private.
+
+#### Export progress and completion
+
+During `progress.phase: exporting`, `places` is the place-iteration position and
+`species` is the mapped species count. Neither is a photo-download count. Places
+without reference-period effort can be skipped, so the position need not equal the
+final package's place_count. Status does not currently expose the iteration total.
+
+Final chunk writing, checksums, package validation metadata and shared photo-queue
+seeding/export can take time after the last exporting update. Completion is
+`status: completed`, `phase: done`, with `completed.export.package` identifying
+the common serving package. Species already represented in the shared photo queue
+are reused by identity; the collector separately fills missing seasonal coverage.
+
+#### Percentages and estimated duration
+
+A useful **local** percentage is possible when a pass has a known denominator:
+`100 * rows_scanned / expected_rows` during saved-extract validation, or
+`100 * sampling_rows / extract_sampling_rows` during aggregation's sampling pass.
+For byte verification use the actual current file size. The completed extract
+manifest is at `completed.extract.manifest`; original selected-source totals are
+in config.manifest. Choose the matching file/kind/scope, not the worldwide total.
+
+A rough ETA for one sequential pass is remaining rows divided by recent rows/sec,
+using two readings in the same pass and source context. It assumes throughput
+stays similar. It does **not** include later scans, database work or queue export.
+Do not present that ETA as the whole-job finish time, or average stages equally.
+
+Time depends on source row counts, shared groups, missing parent lookups, disk/CPU
+throughput, SQL grouping sizes and concurrent jobs. Country area or species count
+alone is a poor predictor. Recovery avoids rewriting extracts, but still reads
+and validates sources/extracts and can repeat necessary foreign taxonomy scans.
+A future overall progress estimator should report pass totals, foreign-source
+index/count, per-phase durations/throughput and a clearly labeled ETA range,
+calibrated from completed runs. SQL phases should show activity/elapsed time
+rather than inventing percentages. No such overall estimator is implemented yet.
+
 ### Recover a failed extraction without writing it again
 
 Use `recover` when a failed/interrupted **extraction** left both complete compressed
