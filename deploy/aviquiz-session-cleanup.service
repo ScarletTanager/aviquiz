@@ -8,6 +8,7 @@ ConditionPathExists=/srv/aviquiz/current/server/session-maintenance.mjs
 Type=oneshot
 User=aviquiz
 Group=aviquiz
+SupplementaryGroups=aviquiz-auth
 WorkingDirectory=/srv/aviquiz/current
 EnvironmentFile=/etc/aviquiz/aviquiz.env
 ExecStart=/opt/node24/bin/node /srv/aviquiz/current/server/session-maintenance.mjs
