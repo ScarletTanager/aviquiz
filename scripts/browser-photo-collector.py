@@ -25,6 +25,7 @@ HOST = 'media.ebird.org'
 COOLDOWN = 1800
 EXTRACT = r"""() => ({catalogUrl: location.href, title: document.title,
  text: document.body.innerText.slice(0, 15000),
+ loading: [...document.querySelectorAll('[aria-busy="true"], [role="progressbar"]')].some(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'),
  photoCount: (() => {const text=[...document.querySelectorAll('a')].find(a=>a.textContent.startsWith('Remove media type filter'))?.textContent;const n=text?.match(/filter\s*([\d,]+)/);return n ? Number(n[1].replaceAll(',','')) : null;})(),
  rows: [...document.querySelectorAll('ol.ResultsList > li')].slice(0, 100).map(li => ({
  name: li.querySelector('.Species-common')?.textContent?.trim(),
@@ -71,6 +72,19 @@ def challenge(text):
     return bool(re.search(r'anubis|captcha|making sure you.{0,20}not a bot|verify you are human|challenge-platform|access denied', text, re.I))
 
 
+EMPTY_RESULT = re.compile(r'^\s*(?:0\s+(?:matching\s+)?results?(?:\s+found)?|no\s+(?:matching\s+)?results?(?:\s+found)?|no\s+media\s+found)\s*(?:[.!]|$)', re.I | re.M)
+
+
+def empty_catalog(snapshot):
+    # The photo-type facet badge is sometimes absent. The explicit results
+    # message can confirm emptiness without it, but contradictory counts,
+    # rendered rows, active loading indicators or challenges cannot.
+    return (not snapshot.get('rows') and not snapshot.get('loading', False)
+            and snapshot.get('photoCount') in (None, 0)
+            and not challenge(snapshot.get('title', '') + '\n' + snapshot.get('text', ''))
+            and bool(EMPTY_RESULT.search(snapshot.get('text', ''))))
+
+
 def payload(snapshot, job, c):
     if snapshot['catalogUrl'] != job['url']:
         raise ValueError('Catalog navigation did not reach the requested filters')
@@ -81,10 +95,10 @@ def payload(snapshot, job, c):
     result = dict(catalogUrl=snapshot['catalogUrl'], rows=rows)
     if not rows:
         # A loading page or changed markup is never evidence of zero coverage.
-        if not snapshot['rows'] and snapshot.get('photoCount') == 0 and re.search(r'\bno (?:matching )?results\b|\bno media found\b|\b0 results found\b', snapshot['text'], re.I):
+        if empty_catalog(snapshot):
             result['emptyVerified'] = True
         else:
-            raise ValueError('No exact species rows; catalog needs review')
+            raise ValueError('No catalog rows and no verified empty-result message; catalog needs review' if not snapshot['rows'] else 'No exact species rows; catalog needs review')
     # Validate every retained row before writing evidence or touching the queue.
     seasonal.validate(result, c)
     return result
@@ -205,7 +219,7 @@ class Runner:
                 snapshot = page.evaluate(EXTRACT)
                 details = dict(state='challenge_visible', catalog_matches=snapshot.get('catalogUrl') == job['url'],
                                catalog_title='Media Search' in snapshot.get('title', ''),
-                               rows=len(snapshot.get('rows', [])))
+                               rows=len(snapshot.get('rows', [])), photo_count=snapshot.get('photoCount'), loading=bool(snapshot.get('loading')), empty_message=bool(EMPTY_RESULT.search(snapshot.get('text', ''))))
                 if not challenge(snapshot['title'] + '\n' + snapshot['text']):
                     try:
                         payload(snapshot, job, self.c)
@@ -283,7 +297,7 @@ class Runner:
                 continue
             try:
                 # Wait for rendered rows or an explicit empty state, not network-idle.
-                page.wait_for_function(r"""() => document.querySelector('ol.ResultsList li time') || /no (matching )?results|no media found|\b0 results found\b/i.test(document.body.innerText)""", timeout=20000)
+                page.wait_for_function(r"""() => document.querySelector('ol.ResultsList li time') || /no (matching )?results|no media found|\b0\s+(matching\s+)?results?(\s+found)?\b/i.test(document.body.innerText)""", timeout=20000)
                 snapshot = page.evaluate(EXTRACT)
                 if challenge(snapshot['title'] + '\n' + snapshot['text']):
                     if not self.handle_challenge(page, job):

@@ -696,6 +696,19 @@ indefinitely for the owner to complete verification. It only observes the DOM;
 it does not click challenge controls, reload, or navigate to retry while waiting.
 `stop` still works during this wait. Closing the browser stops collection safely.
 
+A visible standalone `0 results` / `0 results found` message is valid empty-result
+evidence even when the photo-type filter badge is absent. The collector records
+`no_results` for that species/quarter (or preserves partial/complete coverage if
+photos already exist) and proceeds without downloading photos. It does not treat
+an empty row list alone as proof: a loading indicator, positive conflicting count,
+wrong catalog filters/title or a challenge still prevents acceptance.
+`verification.photo_count`, `loading` and `empty_message` give safe diagnostic
+clues without saving page text, cookies or browser credentials. A status of
+`waiting_for_catalog_validation` with zero rows is not itself evidence of no photos.
+After upgrading the local script, stop/start the worker to load it; no application
+deployment or manual database edits are needed. Keep `--manual-verification` if
+human challenge completion is desired.
+
 Once the requested species/quarter catalog is visible and passes the normal
 metadata validator, the worker saves that page and resumes automatically. This
 successful verification clears only the standalone browser's challenge count,

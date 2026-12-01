@@ -58,6 +58,36 @@ class CollectorTests(unittest.TestCase):
         self.snapshot.update(rows=[self.row('123')], text='')
         self.assertEqual(m.seasonal.ingest(self.c, m.payload(self.snapshot, self.job, self.c))['state'], 'partial')
 
+    def test_zero_results_without_facet_badge(self):
+        for message in ['0 results','0 Results Found','0 matching results','0\nresults','No matching results found.']:
+            with self.subTest(message=message):
+                snapshot=dict(self.snapshot,rows=[],text='Media Search\n'+message,photoCount=None)
+                evidence=m.payload(snapshot,self.job,self.c)
+                self.assertTrue(evidence['emptyVerified'])
+        for changes in [dict(text='Loading results'),dict(text='There may be 0 results during loading'),
+                        dict(text='10 results'),dict(text='100 results'),dict(loading=True),
+                        dict(photoCount=3303),dict(title='Verify you are human'),
+                        dict(catalogUrl=self.job['url']+'&wrong=1')]:
+            snapshot=dict(self.snapshot,rows=[],text='0 results',photoCount=None)
+            snapshot.update(changes)
+            with self.subTest(changes=changes),self.assertRaises(ValueError):m.payload(snapshot,self.job,self.c)
+        # Completing one empty quarter advances the queue, without creating photos.
+        evidence=m.payload(dict(self.snapshot,rows=[],text='0 results',photoCount=None),self.job,self.c)
+        self.assertEqual(m.seasonal.ingest(self.c,evidence)['state'],'no_results')
+        self.assertEqual(m.seasonal.plan(self.c,1)[0]['quarter'],2)
+        self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+
+    def test_manual_verification_accepts_empty_catalog(self):
+        with socket.socket(socket.AF_UNIX) as server:
+            runner=m.Runner(types.SimpleNamespace(output=self.root,manual_verification=True),self.c,server)
+            snapshot=dict(self.snapshot,rows=[],text='0 results',photoCount=None)
+            class Page:
+                def is_closed(self):return False
+                def evaluate(self,_):return snapshot
+            self.assertTrue(runner.handle_challenge(Page(),self.job))
+            self.assertEqual(runner.state['phase'],'verification_complete')
+            self.assertEqual(tuple(self.c.execute('select challenges,blocked,retry_at from browser_photo_control').fetchone()),(0,0,0))
+
     def test_challenges_persist_and_failures_are_bounded(self):
         self.assertTrue(m.challenge('Making sure you are not a bot'))
         self.assertFalse(m.challenge('Media Search - Northern Cardinal'))
@@ -202,6 +232,32 @@ class CollectorTests(unittest.TestCase):
                 self.assertEqual(self.c.execute('select count(*) from photo_assets where observed_on is not null').fetchone()[0], 2)
                 self.assertTrue((self.root / 'norcar-q1.json').exists())
                 self.assertEqual(m.checkpoint(self.root / 'queue.sqlite')['next_job']['quarter'], 2)
+
+    @unittest.skipUnless(os.environ.get('AVIQUIZ_BROWSER_TESTS') == '1', 'Opt-in offline Chromium empty-result integration test')
+    def test_real_browser_empty_result_without_badge_advances_queue(self):
+        from playwright.sync_api import sync_playwright
+        with socket.socket(socket.AF_UNIX) as server, sync_playwright() as pw:
+            with pw.chromium.launch() as browser:
+                page=browser.new_page();documents=[]
+                html='<title>Media Search - Macaulay Library and eBird</title><main><p>0 results</p></main>'
+                def route_request(route):
+                    if route.request.resource_type=='document':
+                        documents.append(route.request.url);route.fulfill(body=html,status=200,content_type='text/html')
+                    else:route.abort()
+                page.route('**/*',route_request)
+                page.goto(self.job['url'])
+                page.evaluate("document.querySelector('main').setAttribute('aria-busy','true')")
+                snapshot=page.evaluate(m.EXTRACT);self.assertTrue(snapshot['loading'])
+                with self.assertRaises(ValueError):m.payload(snapshot,self.job,self.c)
+                page.evaluate("document.querySelector('main').removeAttribute('aria-busy')")
+                snapshot=page.evaluate(m.EXTRACT);self.assertIsNone(snapshot['photoCount'])
+                self.assertTrue(m.payload(snapshot,self.job,self.c)['emptyVerified'])
+                args=types.SimpleNamespace(output=self.root,interval=30,max_requests=1,manual_verification=True)
+                runner=m.Runner(args,self.c,server);runner.collect(page)
+                self.assertEqual(runner.state['result']['state'],'no_results')
+                self.assertEqual(m.seasonal.plan(self.c,1)[0]['quarter'],2)
+                self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+                self.assertTrue(all(url==self.job['url'] for url in documents))
 
     @unittest.skipUnless(os.environ.get('AVIQUIZ_BROWSER_TESTS') == '1', 'Opt-in offline CLI lifecycle test')
     def test_cli_start_status_stop_and_restart_preserve_queue(self):
