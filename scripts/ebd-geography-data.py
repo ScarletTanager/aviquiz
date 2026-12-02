@@ -17,8 +17,10 @@ aggregate=module('geo_aggregate','ebd-aggregate-region.py');p=aggregate.p;b=p.be
 seasonal=module('geo_photos','seasonal-photo-metadata.py')
 packages=module('seasonal_packages','seasonal-package.py')
 GIB=1024**3
-# Reviewed one-to-one nomenclature change, not a split/lump or common-name guess.
+# Reviewed one-to-one nomenclature changes, not splits/lumps or common-name guesses.
 SOURCE_NAME_UPDATES={
+ 'Troglodytes pacificus':dict(scientific_name='Nannus pacificus',species_code='pacwre1',
+   authority='https://www.birds.cornell.edu/clementschecklist/updates-and-corrections-october-2026-page-2/'),
  'Emberiza pusilla':dict(scientific_name='Schoeniclus pusillus',species_code='litbun',
    authority='https://www.birds.cornell.edu/clementschecklist/updates-and-corrections-october-2026-page-2/')
 }

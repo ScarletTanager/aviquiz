@@ -259,3 +259,25 @@ This second Florida failure was **not another resource stop**:
 The changed mapping does not reinterpret source observations, hand-resolve a
 split, broaden the memory cap, rewrite the aggregate or deploy Florida support.
 The common package still needs the normal photo assembly and staged release flow.
+
+## US-SD export recovery: Pacific Wren name update
+
+The failed US-SD export reported source taxon `avibase-CF5B7A9D`, Pacific Wren,
+`Troglodytes pacificus`. The configured reference contains `Nannus pacificus`
+(`pacwre1`). Cornell's 2026 page-2 update explicitly transfers this species to
+Nannus; it is a reviewed one-to-one genus change. The guarded exporter alias
+requires the exact current scientific name and species code, and records the
+change in `taxonomy-name-updates.json`. Source facts remain unchanged.
+
+After installing the reviewed fix, resume the existing job from the repo root:
+
+```sh
+scripts/process-ebd start US-SD --resume
+scripts/process-ebd status US-SD
+```
+
+Its extract and aggregate stages completed; normal resume reuses them and creates
+a new export attempt. Do not delete the old error reports, alter the taxonomy
+reference, edit job state, or repeat extraction. Resume may first spend time
+checking the completed aggregate. If another job occupies the scheduler capacity,
+wait rather than bypassing the limit with another job root.

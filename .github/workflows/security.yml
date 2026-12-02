@@ -103,7 +103,11 @@ jobs:
             GeographyTests.test_unknown_named_form_still_fails \
             GeographyTests.test_recovery_refuses_changed_truncated_or_missing_extract \
             GeographyTests.test_recovery_resolves_named_parent_from_foreign_partition \
-            GeographyTests.test_recovery_enforces_free_disk_floor_without_state_changes
+            GeographyTests.test_recovery_enforces_free_disk_floor_without_state_changes \
+            GeographyTests.test_reviewed_scientific_name_update_is_exact_and_preserves_unknown_failures \
+            GeographyTests.test_pacific_wren_name_update_is_guarded \
+            GeographyTests.test_export_name_update_retains_source_facts_and_collector_identity \
+            GeographyTests.test_export_pacific_wren_retains_source_facts_and_collector_identity
 
   database:
     strategy:
