@@ -1,0 +1,12 @@
+{
+  "schema": "aviquiz-data-provenance-config-v1",
+  "ebdSources": {
+    "relSep2026": {
+      "releaseMonth": "2026-09"
+    }
+  },
+  "legacyPackages": {
+    "c473cdc3e4ca6a1da755cbddc18d9d5eb228144ca3525441b8624ef0f9eac1a5": "relSep2026",
+    "fc9668667dfa94abd20a0a8f87b3611e9c22f263548c3debd4f226031a7b02d9": "relSep2026"
+  }
+}

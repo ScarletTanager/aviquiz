@@ -429,3 +429,13 @@ report privileges and cannot target another environment. No metrics data passes
 between databases. This introduces a shared scheduling dependency on the droplet:
 staging cleanup pauses during a droplet outage, with one catch-up run on restart.
 See DEPLOYMENT.md and RUNBOOK.md for service names and activation safeguards.
+
+Dataset provenance is an independent release dimension. Common seasonal packages
+retain the EBD source release; the serving compiler now preserves it per geography.
+`scripts/data-provenance.mjs` resolves those identities against the public source
+configuration, with explicit revision-pinned provenance for older registries.
+The result drives localized footer disclosure, `/data-provenance.json`, and the
+DigitalOcean release artifact's dataProvenance field. Unknown sources fail the
+build. Mixed EBD source releases remain distinguishable; application semver and
+packaging dates are unchanged. Source taxonomy and reference display-name mapping
+are distinct, so newer splits can remain unavailable until an EBD refresh.

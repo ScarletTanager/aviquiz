@@ -1272,3 +1272,43 @@ additive schema, key backup and native dump; do not restore the database over
 subsequent user activity. Old-code cleanup services skip their missing-runner
 conditions; retain staging cleanup. Existing server sessions require a separate
 revocation/retention decision if reverting to legacy authentication.
+
+## Version the EBD source separately from application semver
+
+`data/data-provenance.json` identifies known EBD source releases and their release
+months. The current source is **relSep2026 / 2026-09**. This is the EBD release,
+not a photo date, selected quiz season or a guarantee of the latest split names.
+Source-native taxonomy is used for aggregation; exported names are mapped through
+the reference taxonomy. Later splits can lack matching source/media coverage and
+are deferred to a future EBD refresh rather than assigned by guesswork.
+
+Newly compiled serving registries retain each package's `package.release` from
+the common package manifest. The two existing CO/US-NC registries predate that
+field: explicit immutable package-revision mappings recover their relSep2026
+provenance. Do not infer a source date from geography, app version or filesystem
+timestamps. Unknown package/source metadata stops page building/packaging rather
+than displaying a stale date. Mixed-source releases are supported and show each
+installed EBD source month; individual geography/source associations are recorded.
+
+For a new EBD dump, add its source ID/month to the provenance configuration,
+process/rebuild packages under their actual source release, then prepare the
+serving registry normally. Retain older source entries and pinned legacy mappings
+while installed packages still depend on them. Do not just replace September with
+a new global month while older-source geographies remain installed. Existing
+package formats retain their original release fields; this is compatible optional
+metadata in serving-release v1, not an app semver suffix or a format migration.
+
+The page builder produces `dist/data-provenance.json`, rendered English/Spanish
+footer notes, and the public `/data-provenance.json` resource. The DigitalOcean
+packager includes the same JSON and records its resolved contents under
+`release.json.dataProvenance`. That includes EBD release IDs/months, geography
+associations and the serving revision, separately from version/gitCommit. Check
+these identities and footer dates alongside the normal source/tag checks when
+packaging, staging and promoting. Record the source versions in internal release
+receipts. Keep the packaging/tagging date policy unchanged.
+
+Validation: `node test-data-provenance.mjs`, `node test-release-notes.mjs`, serving
+and geography-deployment checks, and `npm run check:i18n`. The geography integration
+fixture needs the supported Python: `AVIQUIZ_PYTHON=/opt/homebrew/bin/python3.13`
+on this development machine. This change does not alter the active serving
+registry, upload objects, rewrite taxonomy records, or touch the running collector.

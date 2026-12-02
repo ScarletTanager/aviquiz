@@ -24,7 +24,7 @@ export async function compileServingRelease(packages,{objects,navigation=[]}){
   const birds=[];
   for(const b of p.catalog.birds){const digest=hash(JSON.stringify(b));species.set(digest,b);birds.push(digest);const name=familyName(b.family);families.set(name,Math.min(families.get(name)??Infinity,b.taxonOrder));}
   for(const [id,entry] of Object.entries(p.index.places)){if(!routes.has(id))routes.set(id,[]);routes.get(id).push({geography:p.package.geography,entry});}
-  result.push({package:{geography:p.package.geography,revision:p.package.revision},index:{years:p.index.years,chunks:p.index.chunks},birds:await json({schema:'aviquiz-bird-index-v1',birds})});
+  result.push({package:{geography:p.package.geography,revision:p.package.revision,...(p.package.release?{release:p.package.release}:{})},index:{years:p.index.years,chunks:p.index.chunks},birds:await json({schema:'aviquiz-bird-index-v1',birds})});
  }
  const describe=n=>({...n,supported:coverage.navigable.has(n.id),quizSupported:coverage.places.has(n.id)}),children=new Map();
  for(const n of nodes.values()){if(!children.has(n.parent))children.set(n.parent,[]);children.get(n.parent).push(describe(n));}

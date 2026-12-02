@@ -202,3 +202,16 @@ Retain the prior code-pinned manifest and objects for rollback. Roll back the co
 release and its manifest together; no database restore or deletion of new object
 hashes is needed for a geography-only change. Relational schema migration and
 persistent-session activation remain separate deployment concerns.
+
+## EBD source provenance
+
+Keep each common package's `release` value through registry compilation. New
+registries preserve it at `package.release`; page builds and the production
+packager resolve installed source IDs/months through `data/data-provenance.json`.
+The older CO/US-NC package revisions have explicit legacy mappings. An unfamiliar
+package with no source identity is an error, not permission to reuse the latest
+known date. Add new EBD release metadata when adopting a new dump; mixed-source
+geographies remain explicitly versioned. The website footer and public provenance
+JSON must agree with the release artifact. See DEPLOYMENT.md, “Version the EBD
+source separately from application semver”. No source taxonomy is guessed from
+current media availability.

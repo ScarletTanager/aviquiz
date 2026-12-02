@@ -1,0 +1,20 @@
+{
+  "schema": "aviquiz-data-provenance-v1",
+  "servingRevision": "a0cfe40c46fc0ae4a808e2c09c277700bb5d11da77039bfecba45c81fea558cd",
+  "ebdSources": [
+    {
+      "id": "relSep2026",
+      "releaseMonth": "2026-09"
+    }
+  ],
+  "geographies": [
+    {
+      "geography": "CO",
+      "ebdRelease": "relSep2026"
+    },
+    {
+      "geography": "US-NC",
+      "ebdRelease": "relSep2026"
+    }
+  ]
+}

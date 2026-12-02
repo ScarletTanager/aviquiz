@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {build} from 'esbuild';
 import {releaseMarkup} from './release-notes.mjs';
+import {resolveDataProvenance,dataProvenanceMarkup} from './data-provenance.mjs';
 const root=path.resolve(import.meta.dirname,'..'),read=async name=>fs.readFile(path.join(root,name),'utf8');
 const languages=['en','es-CO'],bundles={};
 for(const language of languages){
@@ -28,6 +29,8 @@ const chart=await build({stdin:{contents:'export {Chart,LineController,LineEleme
 await fs.writeFile(path.join(root,'dist/chart.mjs'),chart.outputFiles[0].text);
 await fs.copyFile(path.join(root,'node_modules/chart.js/LICENSE.md'),path.join(root,'dist/chart-LICENSE.txt'));
 const releaseManifest=JSON.parse(await read('data/releases.json'));
+const provenance=resolveDataProvenance(JSON.parse(await read('worker/seasonal-packages.json')),JSON.parse(await read('data/data-provenance.json')));
+await fs.writeFile(path.join(root,'dist/data-provenance.json'),JSON.stringify(provenance,null,2)+'\n');
 const escapeAttribute=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 for(const name of (await fs.readdir(path.join(root,'pages'))).filter(n=>n.endsWith('.html'))){
  for(const language of languages){
@@ -41,7 +44,7 @@ for(const name of (await fs.readdir(path.join(root,'pages'))).filter(n=>n.endsWi
  if(source.includes('<!--storage-consent-->'))source=source.replace('<!--storage-consent-->',(await read('pages/partials/storage-consent.html')).trim());
  const resources=bundles[language];
  const notes=releaseMarkup(releaseManifest,language,resources);
- source=source.replaceAll('<!--release-footer-->',notes.footer).replaceAll('<!--release-sections-->',notes.sections);
+ source=source.replaceAll('<!--release-footer-->',notes.footer+dataProvenanceMarkup(provenance,language,resources)).replaceAll('<!--release-sections-->',notes.sections);
  const lookup=key=>{const split=key.indexOf(':'),value=resources[key.slice(0,split)]?.[key.slice(split+1)];if(typeof value!=='string')throw Error('Missing page message: '+key);return value;};
  source=source.replace(/<!--msg ([a-z0-9_-]+:[a-zA-Z0-9_.-]+)-->/g,(_,key)=>lookup(key));
  source=source.replace(/@@msg:([a-z0-9_-]+:[a-zA-Z0-9_.-]+)@@/g,(_,key)=>escapeAttribute(lookup(key)));

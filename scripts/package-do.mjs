@@ -8,6 +8,8 @@ import index from '../worker/nc-index.json' with {type:'json'};
 import seasonal from '../worker/seasonal-packages.json' with {type:'json'};
 import {servingObjects} from './serving-release.mjs';
 import releaseNotes from '../data/releases.json' with {type:'json'};
+import sourceProvenance from '../data/data-provenance.json' with {type:'json'};
+import {resolveDataProvenance} from './data-provenance.mjs';
 const root=path.resolve(import.meta.dirname,'..');
 const source=verifyReleaseSource(root);
 verifyReleaseTag(root,releaseNotes);
@@ -17,10 +19,11 @@ if(!version||version!==releaseNotes.currentTag)throw Error('Production packaging
 if(!releaseNotes.releases.find(r=>r.tag===version)?.releaseDate)throw Error('Finalize the packaging/tagging release date in data/releases.json before production packaging.');
 const build=spawnSync(process.execPath,['scripts/build-worker.mjs'],{cwd:root,encoding:'utf8'});
 if(build.status!==0)throw Error('Worker build failed; production artifact was not packaged.');
+const dataProvenance=resolveDataProvenance(seasonal,sourceProvenance);
 const digest=createHash('sha256');
 digest.update(source.commit);
 const files=['package.json','package-lock.json','shared/diagnostics.mjs','server/http.mjs','server/diagnose-serving.mjs','server/session-config.mjs','server/session-maintenance.mjs','server/invitation-provider.mjs','server/ebird-locations.mjs','server/location-cache.mjs','server/ebd-files.mjs','server/ebd-spaces.mjs','dist/server/index.js','dist/auth-config.mjs'];
-files.push('deploy/metrics-runtime-grants.sql','server/metrics-maintenance.mjs','deploy/session-runtime-grants.sql','deploy/statistics-runtime-grants.sql','dist/i18n.mjs','dist/i18next.mjs','dist/i18next-LICENSE.txt','dist/messages-en.mjs','dist/messages-es-CO.mjs','dist/locale-preference.mjs');
+files.push('dist/data-provenance.json','deploy/metrics-runtime-grants.sql','server/metrics-maintenance.mjs','deploy/session-runtime-grants.sql','deploy/statistics-runtime-grants.sql','dist/i18n.mjs','dist/i18next.mjs','dist/i18next-LICENSE.txt','dist/messages-en.mjs','dist/messages-es-CO.mjs','dist/locale-preference.mjs');
 for(const directory of ['drizzle','migrations/postgres'])for(const name of (await fs.readdir(path.join(root,directory))).sort())if(/^\d{4}_[a-z0-9_]+\.sql$/.test(name))files.push(directory+'/'+name);
 for(const name of (await fs.readdir(path.join(root,'server/database'))).sort())files.push('server/database/'+name);
 for(const file of files){digest.update(file);digest.update(await fs.readFile(path.join(root,file)));}
@@ -52,5 +55,5 @@ await fs.mkdir(folder,{recursive:true});
 for(const file of files){await fs.mkdir(path.dirname(path.join(folder,file)),{recursive:true});await fs.copyFile(path.join(root,file),path.join(folder,file));}
 await fs.mkdir(path.join(folder,'ebd'),{recursive:true});
 for(const artifact of artifacts){await fs.writeFile(path.join(folder,artifact.name),artifact.bytes);files.push(artifact.name);}
-await fs.writeFile(path.join(folder,'release.json'),JSON.stringify({release,version,gitCommit:source.commit,gitBranch:source.branch,servingStorage:storage,servingRevision:seasonal.revision,builtAt:new Date().toISOString(),files},null,2)+'\n');
+await fs.writeFile(path.join(folder,'release.json'),JSON.stringify({release,version,gitCommit:source.commit,gitBranch:source.branch,servingStorage:storage,servingRevision:seasonal.revision,dataProvenance,builtAt:new Date().toISOString(),files},null,2)+'\n');
 console.log(JSON.stringify({release,folder}));

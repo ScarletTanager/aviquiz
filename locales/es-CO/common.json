@@ -47,5 +47,7 @@
   "appName": "AviQuiz",
   "navigationMenu": "Menú",
   "requestFailureReference": "{{message}} Referencia: {{code}} / {{reference}}.",
-  "requestRetry": "Intenta de nuevo. Si el problema continúa, comparte la referencia con un administrador."
+  "requestRetry": "Intenta de nuevo. Si el problema continúa, comparte la referencia con un administrador.",
+  "dataSourceSummary": "Datos geográficos: eBird EBD · {{versions}}",
+  "taxonomySourceNote": "Las listas de especies por ubicación y su taxonomía de origen proceden de esta versión del EBD. Es posible que algunas divisiones taxonómicas posteriores aún no estén reflejadas por completo y que ciertas especies no tengan fotos o grabaciones coincidentes. Tenemos previsto incorporar estos cambios al procesar una nueva versión del EBD."
 }
