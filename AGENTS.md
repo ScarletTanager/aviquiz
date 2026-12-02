@@ -53,3 +53,10 @@
 - Keep public error messages localized and give users a request reference and a
   retry path preserving their selection. Test failure and recovery paths, and
   update operator instructions alongside changes.
+
+## Release version classification
+
+New user-facing capabilities, including mobile browser support, bump the minor
+version while AviQuiz is pre-1.0 (for example v0.3.0-alpha.1). Fixes/refinements
+within that capability line may advance its alpha prerelease number. Do not
+rewrite published tags to retroactively reclassify earlier releases.

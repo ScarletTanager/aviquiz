@@ -1331,3 +1331,8 @@ hotspot through the shared `/explore` dialog, edit dates, save, launch whole-tri
 and single-stop quizzes, and verify table/dialog overflow and touch controls.
 Existing v1 browser/link data converts on read; preserve the generated compatibility
 map. See [docs/trips.md](docs/trips.md) and [MOBILE.md](MOBILE.md).
+
+Release classification: new user-facing features, including mobile support, require
+a minor-version bump during pre-1.0 development. Fixes/refinements may advance the
+existing alpha prerelease number. Preserve immutable historical tags; do not
+retroactively retag earlier mobile-capable releases.

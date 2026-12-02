@@ -1,6 +1,18 @@
 {
-  "currentTag": "v0.2.0-alpha.10",
+  "currentTag": "v0.3.0-alpha.1",
   "releases": [
+    {
+      "tag": "v0.3.0-alpha.1",
+      "releaseDate": "2026-12-02",
+      "intro": "alpha0301Intro",
+      "items": [
+        "alpha0301Trips",
+        "alpha0301Storage",
+        "alpha0301Sharing",
+        "alpha0301Mobile",
+        "alpha0301Taxonomy"
+      ]
+    },
     {
       "tag": "v0.2.0-alpha.10",
       "releaseDate": "2026-11-30",

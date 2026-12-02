@@ -44,5 +44,11 @@
   "alpha09Home": "Encabezados consistentes y un mapa de cobertura con la disponibilidad actual, los países que vienen próximamente, los planes para la beta en el hemisferio occidental y la cobertura mundial prevista para la disponibilidad general.",
   "alpha09Answer": "Comprobar respuesta permanece desactivado hasta que se ingresa un nombre de especie que no esté en blanco, para evitar envíos vacíos accidentales en cuestionarios de fotos y audio.",
   "alpha10Intro": "Incluye todas las funciones y mejoras de v0.2.0-alpha.9, con opciones de privacidad actualizadas.",
-  "alpha10Privacy": "La opción de análisis agregado del sitio aparece seleccionada inicialmente en el diálogo de privacidad. Puede desactivarla antes de guardar o cambiar su decisión más adelante en Opciones de privacidad; la recopilación comienza solo después de guardar."
+  "alpha10Privacy": "La opción de análisis agregado del sitio aparece seleccionada inicialmente en el diálogo de privacidad. Puede desactivarla antes de guardar o cambiar su decisión más adelante en Opciones de privacidad; la recopilación comienza solo después de guardar.",
+  "alpha0301Intro": "Esta versión alfa permite guardar y compartir viajes con las mismas ubicaciones y listas estacionales de Hacer un cuestionario. Incluye todas las funciones anteriores de AviQuiz.",
+  "alpha0301Trips": "Crea un viaje con países, subregiones y sitios disponibles, y practica todo el viaje o una parada individual según su fecha de visita.",
+  "alpha0301Storage": "Como visitante puedes guardar un viaje en el navegador; con sesión iniciada puedes guardar hasta diez viajes privados, editarlos y eliminarlos.",
+  "alpha0301Sharing": "Haz públicos los viajes que elijas y comparte enlaces para que cualquiera pueda ver el itinerario y practicar sin iniciar sesión. Solo quien creó el viaje puede editar o eliminar el original.",
+  "alpha0301Mobile": "La creación de viajes, la selección de ubicaciones, la edición y la vista pública se adaptan a las pantallas de celular con controles fáciles de usar al tacto.",
+  "alpha0301Taxonomy": "El pie de página identifica los datos de eBird de septiembre de 2026 que sustentan nuestra información geográfica y taxonomía, y explica las limitaciones ante divisiones de especies más recientes."
 }

@@ -44,5 +44,11 @@
   "alpha09Home": "Consistent homepage headings and a coverage map showing current availability, coming-soon countries, Western Hemisphere beta plans and worldwide coverage planned for general availability.",
   "alpha09Answer": "Check Answer stays disabled until a nonblank species name is entered, helping prevent accidental empty submissions in photo and audio quizzes.",
   "alpha10Intro": "Includes all features and improvements from v0.2.0-alpha.9, with updated privacy choices.",
-  "alpha10Privacy": "Aggregate site analytics is selected initially in the privacy dialog. You can turn it off before saving or change your choice later through Privacy choices; collection starts only after you save."
+  "alpha10Privacy": "Aggregate site analytics is selected initially in the privacy dialog. You can turn it off before saving or change your choice later through Privacy choices; collection starts only after you save.",
+  "alpha0301Intro": "This alpha introduces saved and shared trips using the same locations and seasonal bird lists as Take a quiz. It includes all earlier AviQuiz features.",
+  "alpha0301Trips": "Build a trip from supported countries, subregions and hotspots, then practice the whole trip or an individual stop using each visit date.",
+  "alpha0301Storage": "Guests can save one trip in their browser; signed-in users can save up to ten private trips, edit them and delete them.",
+  "alpha0301Sharing": "Make selected trips public and share links that anyone can use to view the itinerary and take quizzes without signing in. Only the creator can edit or delete the original.",
+  "alpha0301Mobile": "Trip creation, location selection, editing and public viewing adapt to phone screens with touch-friendly controls.",
+  "alpha0301Taxonomy": "The footer identifies the September 2026 eBird dataset behind our geography data and taxonomy, including the limitations of more recent species splits."
 }
