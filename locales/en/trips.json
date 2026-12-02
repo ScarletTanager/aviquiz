@@ -53,5 +53,7 @@
   "sharedCoverage": "Species and seasonal photos use the same data as Take a quiz, evaluated for each stop’s visit date. Whole-trip quizzes combine the stops without repeating species.",
   "loadingSpecies": "Loading species for your trip…",
   "retrySpecies": "Retry trip species",
-  "legacyExtras": "Additional targets from this older trip are retained."
+  "legacyExtras": "Additional targets from this older trip are retained.",
+  "month": "Month",
+  "day": "Day"
 }

@@ -1,6 +1,8 @@
 import {t} from './i18n.mjs';
 // Explicit keys keep locale and placeholder checks exhaustive.
 const messages={
+ month:()=>t('trips:month'),
+ day:()=>t('trips:day'),
  useLocation:()=>t('trips:useLocation'),
  chooseLocation:()=>t('trips:chooseLocation'),
  locationHelp:()=>t('trips:locationHelp'),

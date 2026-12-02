@@ -433,3 +433,8 @@ controls remain usable without login. English/Spanish Chromium tests cover phone
 and desktop widths, saves, edits, cancellations, public/private views and a hotspot
 absent from the old prototype catalog. Verify real iOS Safari/Chrome and Android
 on staging before promotion. No native app or non-typing answer mode was added.
+
+Trip visit dates use separate localized month/day selects, with 44px minimum
+control height and 16px input text. No year field/native full-date picker is shown.
+Month changes clamp invalid days, while February 29 and December-to-January
+next-stop defaults work independently of calendar year.

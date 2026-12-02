@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {validateTrip,decodeTrip,tripDateWindow,mergeTripSpecies} from './dist/trip-core.mjs';
+import {validateTrip,decodeTrip,tripDateWindow,mergeTripSpecies,nextTripDate} from './dist/trip-core.mjs';
 import {geographyQuiz} from './dist/geography-data.mjs';
 const legacy={v:1,title:'Older trip',stops:[{place:'chatham',date:'2026-09-20'}],single:false,extras:[]};
 const converted=validateTrip(legacy);assert.equal(converted.v,2);assert.equal(converted.stops[0].place,'US-NC-037');assert.equal(converted.stops[0].date,'2026-09-20');assert.ok(converted.stops[0].trail.includes('US-NC'));
@@ -17,3 +17,7 @@ const result=await geographyQuiz(args,async path=>{requests.push(path);return Re
 assert.equal(result.species.length,1);assert.equal(requests.length,1);assert.ok(requests[0].includes('place=L651593'));assert.ok(requests[0].includes('from=2000-09-20'));
 requests=[];await assert.rejects(()=>geographyQuiz(args,async path=>{requests.push(path);return Response.json({error:'Unavailable'},{status:503});}));assert.equal(requests.length,1,'A storage failure must not invoke pilot fallback');
 console.log('Passed shared trip geography: legacy conversion, round-trip schema, exact/leap dates, taxonomic union and seasonal photo deduplication, arbitrary shared IDs and no masked 503 fallback.');
+
+assert.equal(nextTripDate('12-31'),'2000-01-01');assert.equal(nextTripDate('02-28'),'2000-02-29');assert.equal(nextTripDate('02-29'),'2000-03-01');assert.equal(nextTripDate(''),'');
+assert.equal(validateTrip({...converted,stops:[{...converted.stops[0],date:'2000-02-29'}]}).stops[0].date,'2000-02-29');
+assert.throws(()=>validateTrip({...converted,stops:[{...converted.stops[0],date:'2000-04-31'}]}));

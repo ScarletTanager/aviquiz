@@ -45,7 +45,7 @@ with tempfile.TemporaryFile(mode='w+') as log:
                 page.locator('#trip-library').wait_for(state='visible')
                 assert page.locator('#trip-delete').is_hidden()
                 def choose_stop(index,path,date='2026-09-20'):
-                    page.locator('#route-stops input[type=date]').nth(index).fill(date)
+                    md=date[-5:];page.locator('.trip-date-month').nth(index).select_option(str(int(md[:2])));page.locator('.trip-date-day').nth(index).select_option(str(int(md[3:])))
                     page.locator('.trip-choose-location').nth(index).click()
                     picker=page.frame_locator('#trip-location-frame')
                     for depth,place in enumerate(path):
@@ -59,8 +59,16 @@ with tempfile.TemporaryFile(mode='w+') as log:
                 page.locator('#route-title').fill('Guest trip')
                 page.locator('#route-add-stop').click()
                 choose_stop(0,['continent:North America','US','US-NC','US-NC-037','L651593'])
+                page.locator('.trip-date-month').first.select_option('1');page.locator('.trip-date-day').first.select_option('31');page.locator('.trip-date-month').first.select_option('2')
+                assert page.locator('.trip-date-day').first.input_value()=='29'
+                page.locator('.trip-date-month').first.select_option('12');page.locator('.trip-date-day').first.select_option('31');page.locator('#route-add-stop').click()
+                assert page.locator('.trip-date-month').nth(1).input_value()=='1';assert page.locator('.trip-date-day').nth(1).input_value()=='1'
+                page.locator('.route-stop').nth(1).locator('.route-actions button').last.click()
+                page.locator('.trip-date-month').first.select_option('9');page.locator('.trip-date-day').first.select_option('20')
                 page.locator('#trip-save:enabled').wait_for();page.locator('#trip-save').click()
                 page.wait_for_function("localStorage.getItem('aviquiz.saved-trip.v1')!==null")
+                assert page.evaluate("JSON.parse(localStorage.getItem('aviquiz.saved-trip.v1')).v")==2
+                assert page.evaluate("JSON.parse(localStorage.getItem('aviquiz.saved-trip.v1')).stops[0].date")=='2000-09-20'
                 assert dialogs and ('browser' in dialogs[-1] if language=='en' else 'navegador' in dialogs[-1])
                 page.remove_listener('dialog',accept);page.once('dialog',lambda d:d.dismiss());page.locator('#route-title').fill('Not saved');page.locator('#trip-save').click()
                 assert page.evaluate("JSON.parse(localStorage.getItem('aviquiz.saved-trip.v1')).title")=='Guest trip'
@@ -77,7 +85,7 @@ with tempfile.TemporaryFile(mode='w+') as log:
                 page.goto(site+'/trips',wait_until='domcontentloaded');page.locator('#trip-library').wait_for(state='visible')
                 page.locator('#trip-new').click();page.locator('#route-title').fill('Account trip '+language)
                 page.locator('#route-add-stop').click();choose_stop(0,['continent:North America','US','US-NC','US-NC-037','L651593'])
-                page.locator('#route-add-stop').click();assert page.locator('#route-stops input[type=date]').nth(1).input_value()=='2026-09-21'
+                page.locator('#route-add-stop').click();assert page.locator('.trip-date-month').nth(1).input_value()=='9';assert page.locator('.trip-date-day').nth(1).input_value()=='21';assert page.locator('#route-stops input[type=date]').count()==0
                 choose_stop(1,['continent:South America','CO'])
                 page.locator('#trip-save:enabled').wait_for();page.locator('#trip-save').click()
                 page.locator('#trip-library-list button',has_text='Account trip '+language).wait_for()
@@ -95,6 +103,7 @@ with tempfile.TemporaryFile(mode='w+') as log:
                 public_page.goto(public,wait_until='domcontentloaded');public_page.locator('#route-shared:not([hidden])').wait_for()
                 assert public_page.locator('#route-shared-title').inner_text()=='Account trip '+language
                 assert public_page.locator('#route-editor').is_hidden()
+                assert '2026' not in public_page.locator('#route-shared-stops').inner_text()
                 public_page.locator('#trip-quiz-scope').select_option('1')
                 public_page.locator('#route-questions').fill('1');public_page.locator('#route-start:enabled').click();public_page.locator('#session').wait_for(state='visible')
                 assert not public_page.locator('#session').is_hidden()

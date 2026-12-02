@@ -279,7 +279,7 @@ await $('route-copy-edit').fire('click');assert.equal(location.hash,'');assert.e
 assert.equal($('route-share').disabled,true,'Guests cannot publish trips');assert.equal($('trip-save').disabled,false);
 const priorConfirm=globalThis.confirm;globalThis.confirm=()=>true;await $('trip-save').fire('click');globalThis.confirm=priorConfirm;
 assert.equal(validateTrip(JSON.parse(store.get('aviquiz.saved-trip.v1'))).stops[0].place,'US-NC-037');
-await $('route-add-stop').fire('click');assert.equal($('route-stops').options[1].options[3].options[0].value,'2027-09-28');assert.equal($('trip-save').disabled,true,'A new stop requires an explicit location');
+await $('route-add-stop').fire('click');assert.equal($('route-stops').options[1].options[3].options[1].options[0].value,'9');assert.equal($('route-stops').options[1].options[3].options[2].options[0].value,'28');assert.equal($('trip-save').disabled,true,'A new stop requires an explicit location');
 await $('nav-practice').fire('click');assert.equal($('site').value,siteBeforeRoute);assert.equal($('medium').value,mediumBeforeRoute);
 globalThis.fetch=originalTripFetch;location.origin=originalTripOrigin;
 console.log('Passed shared-geography trip handoff, read-only/copy flow, guest save and sharing denial, next-day defaults and legacy practice/statistics isolation.');

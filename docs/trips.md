@@ -61,6 +61,14 @@ Only new saved-trip links have server-controlled visibility/deletion.
 Photo-only trip quizzes retain their existing exclusion from saved accuracy
 statistics. The original Colombia `/quiz` itinerary is unchanged.
 
+Trip visit dates use separate month/day selectors and localized year-free labels
+in the editor, saved-browser details and public views. New stops default to the
+following calendar day, including December 31 → January 1. February 29 is selectable.
+The existing v2 document format remains compatible with older clients: new/edited
+dates use the same internal leap-year anchor as `/explore`. The anchor is not a
+trip year and is never displayed. Existing dates and links retain their month/day;
+no SQL or document-version migration is needed.
+
 ## Mobile browser behavior
 
 The location dialog fills the available phone viewport with a visible close

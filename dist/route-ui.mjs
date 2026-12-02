@@ -1,14 +1,15 @@
 import {tripMessage as tr} from './trip-messages.mjs';
 import {accountFetch} from './auth-session.mjs';
 import {t,locale} from './i18n.mjs';
-import {EMPTY_TRIP,MAX_TRIP_STOPS,validateTrip,decodeTrip,tripDateWindow,mergeTripSpecies} from './trip-core.mjs';
+import {EMPTY_TRIP,MAX_TRIP_STOPS,validateTrip,decodeTrip,tripDateWindow,nextTripDate,mergeTripSpecies} from './trip-core.mjs';
 import {geographyQuiz} from './geography-data.mjs';
-import {nextVisitDate,routePhotoBirds} from './routes.mjs';
+import {routePhotoBirds} from './routes.mjs';
 
 export async function createRouteEditor({birds,startQuiz}){
   const $=id=>document.getElementById(id);
   const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
   let draft=structuredClone(EMPTY_TRIP), viewing=null, linkHash='', rows=[], problem='';
+  const dateLabel=date=>new Intl.DateTimeFormat(locale,{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(tripDateWindow(date).start+'T00:00:00Z'));
   const storageKey='aviquiz.saved-trip.v1'; // gitleaks:allow -- Public browser storage key, not a credential.
   let account=null,known=false,savedTrips=[],editing=null,busy=false,sequence=0,opened='',actionError='',identityEpoch=0;
   const selected=new Set();
@@ -31,7 +32,7 @@ export async function createRouteEditor({birds,startQuiz}){
     if(!known){host.append(make('p',tr('accountUnknown')));return;}
     if(!account){
       const trip=guestTrip();if(!trip){host.append(make('p',tr('empty')));return;}
-      host.append(make('h3',trip.title));const stops=make('ol');for(const stop of trip.stops)stops.append(make('li',`${stop.name||stop.place} · ${stop.date}`));host.append(stops);
+      host.append(make('h3',trip.title));const stops=make('ol');for(const stop of trip.stops)stops.append(make('li',`${stop.name||stop.place} · ${dateLabel(stop.date)}`));host.append(stops);
       host.append(button(tr('openGuest'),()=>{draft=structuredClone(trip);viewing=null;editing=null;linkHash='';opened='';history.replaceState(null,'','/trips');markChanged();render();}),button(tr('deleteGuest'),()=>run(async()=>{if(!confirm(tr('deleteConfirm')))return;localStorage.removeItem(storageKey);library();$('trip-library-status').textContent=tr('deleted');})));
       return;
     }
@@ -164,15 +165,22 @@ export async function createRouteEditor({birds,startQuiz}){
     const scope=$('trip-quiz-scope'),prior=scope.value;scope.replaceChildren();const all=make('option',tr('entire'));all.value='';scope.append(all);
     current().stops.forEach((stop,index)=>{const option=make('option',tr('stop',{number:index+1,name:stop.name||stop.place}));option.value=String(index);scope.append(option);});scope.value=[...scope.options].some(o=>o.value===prior)?prior:'';
     $('route-editor').hidden=Boolean(viewing);$('route-shared').hidden=!viewing;$('route-shared-title').textContent=viewing?.title||'';$('route-shared-tier').textContent=tr('sharedCoverage');
-    const shared=$('route-shared-stops');shared.replaceChildren();if(viewing)for(const stop of viewing.stops)shared.append(make('li',`${stop.name||stop.place} · ${stop.date}`));
+    const shared=$('route-shared-stops');shared.replaceChildren();if(viewing)for(const stop of viewing.stops)shared.append(make('li',`${stop.name||stop.place} · ${dateLabel(stop.date)}`));
     $('route-title').value=draft.title;$('route-single').checked=draft.single;
     const list=$('route-stops');list.replaceChildren();
     draft.stops.forEach((stop,index)=>{
       const fieldset=make('fieldset');fieldset.className='route-stop';fieldset.append(make('legend',t('route-ui:stop_1ac066d7',{v0:index+1})));
       const choose=button(stop.name||tr('chooseLocation'),()=>chooseLocation(index));choose.className='trip-choose-location secondary-button';fieldset.append(choose);
       const help=make('p',tr('locationHelp'));help.className='field-help';fieldset.append(help);
-      const label=make('label',t('route-ui:visit_date_a00dd80c')),input=make('input');input.type='date';input.value=stop.date;label.append(input);fieldset.append(label);
-      input.addEventListener('change',()=>{stop.date=input.value;markChanged();refresh();});
+      const dates=make('fieldset');dates.className='trip-date-controls';dates.append(make('legend',t('route-ui:visit_date_a00dd80c')));
+      const monthLabel=make('label',tr('month')),dayLabel=make('label',tr('day')),month=make('select'),day=make('select');month.className='trip-date-month';day.className='trip-date-day';month.required=day.required=true;
+      function placeholder(select){const option=make('option','—');option.value='';option.disabled=true;select.append(option);}
+      placeholder(month);for(let i=1;i<=12;i++){const option=make('option',new Intl.DateTimeFormat(locale,{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2000,i-1,1))));option.value=String(i);month.append(option);}
+      const md=stop.date?.slice(-5)||'';month.value=md?String(Number(md.slice(0,2))):'';
+      function days(value){day.replaceChildren();placeholder(day);const last=month.value?new Date(Date.UTC(2000,Number(month.value),0)).getUTCDate():31;for(let i=1;i<=last;i++){const option=make('option',String(i));option.value=String(i);day.append(option);}day.value=value?String(Math.min(Number(value),last)):'';}
+      days(md?Number(md.slice(3)):'');monthLabel.append(month);dayLabel.append(day);dates.append(monthLabel,dayLabel);fieldset.append(dates);
+      function changed(){stop.date=month.value&&day.value?tripDateWindow(String(month.value).padStart(2,'0')+'-'+String(day.value).padStart(2,'0')).start:'';markChanged();refresh();}
+      month.addEventListener('change',()=>{days(day.value);changed();});day.addEventListener('change',changed);
       const actions=make('div');actions.className='route-actions';
       if(index>0)actions.append(button(t('route-ui:move_up_c66feb5e'),()=>{[draft.stops[index-1],draft.stops[index]]=[stop,draft.stops[index-1]];markChanged();render();}));
       actions.append(button(t('route-ui:remove_stop_1aebc4a1'),()=>{draft.stops.splice(index,1);markChanged();render();}));fieldset.append(actions);list.append(fieldset);
@@ -183,7 +191,7 @@ export async function createRouteEditor({birds,startQuiz}){
   $('route-single').addEventListener('change',e=>{draft.single=e.target.checked;markChanged();refresh();});
   $('route-add-stop').addEventListener('click',()=>{
     if(draft.stops.length>=MAX_TRIP_STOPS)return;
-    draft.stops.push({place:'',name:'',trail:[],date:nextVisitDate(draft.stops.at(-1)?.date)});markChanged();render();$('route-stops').lastElementChild?.querySelector('button')?.focus();
+    draft.stops.push({place:'',name:'',trail:[],date:nextTripDate(draft.stops.at(-1)?.date)});markChanged();render();$('route-stops').lastElementChild?.querySelector('button')?.focus();
   });
   $('route-copy-edit').addEventListener('click',()=>{
     editing=null;draft=structuredClone(viewing);viewing=null;linkHash='';opened='';history.pushState(null,'','/trips');markChanged();render();$('route-title').focus();

@@ -17,6 +17,12 @@ export function validateTrip(value){
 }
 export function decodeTrip(hash){const prefix=/^#(?:trip|route)=/.exec(hash);if(!prefix||hash.length>10000)throw Error(tr('invalid'));return validateTrip(JSON.parse(decodeURIComponent(hash.slice(prefix[0].length))));}
 export function tripDateWindow(date){return calendarWindow(date,date);}
+// Keep v2's ISO serialization for older clients; the leap-year anchor is not a
+// trip year and is never displayed. Geography queries use the same convention.
+export function nextTripDate(date){
+ if(!date)return '';
+ try{const {start}=tripDateWindow(date);const md=new Date(Date.parse(start)+86400000).toISOString().slice(5,10);return tripDateWindow(md).start;}catch{return '';}
+}
 // One row per species, retaining photos selected for each stop's own seasonal window.
 export function mergeTripSpecies(results){
  const rows=new Map();
