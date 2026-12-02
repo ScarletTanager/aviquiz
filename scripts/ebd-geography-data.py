@@ -17,6 +17,19 @@ aggregate=module('geo_aggregate','ebd-aggregate-region.py');p=aggregate.p;b=p.be
 seasonal=module('geo_photos','seasonal-photo-metadata.py')
 packages=module('seasonal_packages','seasonal-package.py')
 GIB=1024**3
+# Reviewed one-to-one nomenclature change, not a split/lump or common-name guess.
+SOURCE_NAME_UPDATES={
+ 'Emberiza pusilla':dict(scientific_name='Schoeniclus pusillus',species_code='litbun',
+   authority='https://www.birds.cornell.edu/clementschecklist/updates-and-corrections-october-2026-page-2/')
+}
+
+def reference_taxon(scientific,by_sci):
+ if scientific in by_sci:return by_sci[scientific]
+ update=SOURCE_NAME_UPDATES.get(scientific)
+ if not update:return None
+ target=by_sci.get(update['scientific_name'])
+ return target if target and target.get('speciesCode')==update['species_code'] else None
+
 
 def atomic(path,value):
  path=pathlib.Path(path);temp=path.with_suffix(path.suffix+'.tmp');temp.write_text(json.dumps(value,ensure_ascii=False,indent=2)+'\n');temp.replace(path)
@@ -273,14 +286,17 @@ def export(config):
   if 'birds' in value:value={bird['id']:bird.get('photos',[]) for bird in value['birds']}
   for ident,photos in value.items():refs.setdefault(ident,{}).update({str(photo['id']):photo for photo in photos})
  first,last=config['first_year'],config['last_year'];c=sqlite3.connect(database.as_uri()+'?mode=ro',uri=True)
- birds=[];keys={};unresolved=[];identities=set()
+ birds=[];keys={};unresolved=[];identities=set();name_updates=[]
  try:
   for key,sci,name in c.execute('select distinct t.taxon_key,t.scientific_name,t.common_name from ebd_taxon t join ebd_detection_day d using(taxon_key,taxonomy_version) where d.observation_year between ? and ? order by t.scientific_name',(first,last)):
-   taxon=by_sci.get(sci)
+   taxon=reference_taxon(sci,by_sci)
    if not taxon:unresolved.append(dict(source_taxon=key,scientific_name=sci,common_name=name));continue
    if taxon['speciesCode'] in identities:raise ValueError('Multiple source species map to the same current species: '+taxon['speciesCode'])
    identities.add(taxon['speciesCode'])
+   if sci in SOURCE_NAME_UPDATES and taxon['sciName']!=sci:
+    name_updates.append(dict(source_taxon=key,source_scientific_name=sci,current_scientific_name=taxon['sciName'],species_code=taxon['speciesCode'],authority=SOURCE_NAME_UPDATES[sci]['authority']))
    keys[key]=len(birds);ident=taxon['speciesCode'];birds.append(dict(id=ident,name=taxon['comName'],acceptedName=name,scientificName=taxon['sciName'],family=taxon['familySciName'],taxonOrder=taxon['taxonOrder'],photos=list(refs.get(ident,{}).values()),sites=[],worldLifer=False,colombiaLifer=False))
+  atomic(out/'taxonomy-name-updates.json',name_updates)
   if unresolved:
    atomic(out/'taxonomy-unresolved.json',unresolved);raise ValueError('Current taxonomy mapping unresolved; see taxonomy-unresolved.json')
   serving=out/'serving';serving.mkdir();index={};chunks=[];chunk=bytearray();prefix=geo.lower()
@@ -317,4 +333,4 @@ def export(config):
  shared=pathlib.Path(config['shared_photo_db']);shared.parent.mkdir(parents=True,exist_ok=True)
  connection=seasonal.worker.connect(shared);seasonal.init(connection);seasonal.seed(connection,catalog)
  photos=out/'photos';coverage=seasonal.export(connection,photos);connection.close()
- return dict(species=len(birds),places=len(places),serving_bytes=sum(x['bytes'] for x in chunks),package=str(serving),package_manifest=str(serving/'package.json'),photo_catalog=str(catalog),shared_photo_queue=str(shared),photo_output=str(photos),photo_coverage=coverage)
+ return dict(taxonomy_name_updates=str(out/'taxonomy-name-updates.json'),species=len(birds),places=len(places),serving_bytes=sum(x['bytes'] for x in chunks),package=str(serving),package_manifest=str(serving/'package.json'),photo_catalog=str(catalog),shared_photo_queue=str(shared),photo_output=str(photos),photo_coverage=coverage)

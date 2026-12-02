@@ -182,6 +182,33 @@ class GeographyTests(tests.AggregateTests):
         self.assertEqual(len(json.loads(c.execute('select photos from species').fetchone()[0])),8)
         self.assertEqual(geo.seasonal.plan(c,10),[]);c.close()
 
+    def test_reviewed_scientific_name_update_is_exact_and_preserves_unknown_failures(self):
+        target=dict(sciName='Schoeniclus pusillus',comName='Little Bunting',speciesCode='litbun',category='species')
+        self.assertEqual(geo.reference_taxon('Emberiza pusilla',{'Schoeniclus pusillus':target}),target)
+        self.assertIsNone(geo.reference_taxon('Emberiza pusilla',{'Schoeniclus pusillus':dict(target,speciesCode='wrong')}))
+        self.assertIsNone(geo.reference_taxon('Unknownus validus',{'Schoeniclus pusillus':target}))
+        # An exact older reference takes precedence over an alias; no merge is guessed.
+        direct=dict(target,sciName='Emberiza pusilla')
+        self.assertEqual(geo.reference_taxon('Emberiza pusilla',{'Emberiza pusilla':direct,'Schoeniclus pusillus':target}),direct)
+
+    def test_export_name_update_retains_source_facts_and_collector_identity(self):
+        inputs=self.inputs();extract=self.root/'extract';extract.mkdir()
+        base=dict(scope='US-NC',manifest=inputs['manifest'],directory=str(extract),_deadline=time.monotonic()+60,reserve_free_bytes=0)
+        result=geo.extract(base);aggregate=self.root/'aggregate';aggregate.mkdir()
+        geo.aggregate.aggregate(dict(inputs,directory=str(aggregate),manifest=result['manifest'],taxonomy_profile=result['profile']))
+        db=aggregate/'daily.sqlite'
+        with sqlite3.connect(db) as c:c.execute("UPDATE ebd_taxon SET scientific_name='Emberiza pusilla',common_name='Little Bunting' WHERE taxon_key='T1'")
+        taxonomy=self.root/'reference.json';taxonomy.write_text(json.dumps([
+            dict(sciName='Schoeniclus pusillus',comName='Little Bunting',speciesCode='litbun',category='species',familySciName='Emberizidae',taxonOrder=1),
+            dict(sciName='Setophaga kirtlandii',comName="Kirtland's Warbler",speciesCode='kirwar',category='species',familySciName='Parulidae',taxonOrder=2)]))
+        export=self.root/'export';export.mkdir();before=geo.p.checksum(db)
+        result=geo.export(dict(base,directory=str(export),daily_database=str(db),extract_manifest=result['manifest'],taxonomy=str(taxonomy),first_year=2017,last_year=2025,photo_sources=[],shared_photo_db=str(self.root/'photos.sqlite')))
+        self.assertEqual(geo.p.checksum(db),before)
+        updates=json.loads(Path(result['taxonomy_name_updates']).read_text());self.assertEqual(updates[0]['species_code'],'litbun')
+        catalog=json.loads(Path(result['photo_catalog']).read_text());bird=next(b for b in catalog['birds'] if b['id']=='litbun')
+        self.assertEqual(bird['scientificName'],'Schoeniclus pusillus')
+        with sqlite3.connect(result['shared_photo_queue']) as c:self.assertEqual(c.execute("SELECT count(*) FROM photo_quarter_jobs WHERE species_id='litbun'").fetchone()[0],4)
+
     def test_geography_to_collector(self):
         inputs=self.inputs()
         extract=self.root/'extract';extract.mkdir()
