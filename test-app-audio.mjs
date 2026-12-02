@@ -1,5 +1,6 @@
 // DOM/media-event integration harness, without a browser or screen capture.
 import assert from 'node:assert/strict';
+import {authConfig} from './dist/auth-config.mjs';
 import fs from 'node:fs';
 import {setImmediate as tick} from 'node:timers/promises';
 import {RECENT_QUIZZES_KEY,STATISTICS_CONSENT_KEY,replayHistory} from './dist/statistics-history.mjs';
@@ -50,10 +51,11 @@ globalThis.document={getElementById:id=>{assert.ok(elements.has(id),'Missing DOM
  querySelectorAll:q=>q.includes('input[name="filter"]')?radios.filter(r=>r.name==='filter'):q==='#review audio'?[]:q==='audio'?[$('question-audio')]:[],
  addEventListener:(name,fn)=>(documentEvents[name]??=[]).push(fn)};
 globalThis.window={dispatchEvent(event){for(const fn of windowEvents[event.type]||[])fn(event);},scrollTo(){},addEventListener:(name,fn)=>(windowEvents[name]??=[]).push(fn)};
-globalThis.location={origin:'https://aviquiz.test',hash:'',pathname:'/',search:''};globalThis.history={pushState(_s,_t,url){const u=new URL(url,'https://aviquiz.test');Object.assign(location,{pathname:u.pathname,search:u.search,hash:u.hash});},replaceState(s,t,url){this.pushState(s,t,url);}};
+globalThis.location={origin:new URL(authConfig.redirect_uri).origin,hash:'',pathname:'/',search:''};globalThis.history={pushState(_s,_t,url){const u=new URL(url,'https://aviquiz.test');Object.assign(location,{pathname:u.pathname,search:u.search,hash:u.hash});},replaceState(s,t,url){this.pushState(s,t,url);}};
 const existing=recordAttempt(emptyProgress(),data.birds[0].id,true),visualInitial=JSON.stringify(existing),store=new Map([[PROGRESS_KEY,visualInitial],[STATISTICS_CONSENT_KEY,'allow']]);
+globalThis.sessionStorage={getItem:()=>null,setItem(){},removeItem(){},get length(){return 0;},key:()=>null};
 globalThis.localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
-globalThis.fetch=async url=>{url=url.replace(/^\//,'');return {ok:!(process.env.AUDIO_CATALOG_FAIL==='1'&&url==='audio.json'),json:async()=>url==='api/geography/catalog'?{coverage:{species:2180,geographies:34,sites:8872}}:url==='data.json'?data:url==='audio.json'?audio:url==='route-pilot.json'?routeCatalog:{annotations:sharedAnnotations,coverage:{covered:3,approved:6}}};};
+globalThis.fetch=async url=>{url=url.replace(/^\//,'');if(url==='api/statistics')return Response.json({error:'Guest fixture'},{status:401});if(url==='api/account')return Response.json({kind:'guest',permissions:[]});return {ok:!(process.env.AUDIO_CATALOG_FAIL==='1'&&url==='audio.json'),json:async()=>url==='api/geography/catalog'?{coverage:{species:2180,geographies:34,sites:8872}}:url==='data.json'?data:url==='audio.json'?audio:url==='route-pilot.json'?routeCatalog:{annotations:sharedAnnotations,coverage:{covered:3,approved:6}}};};
 function recentHistory(){return replayHistory(JSON.parse(store.get(RECENT_QUIZZES_KEY)||'[]').map(r=>r.event));}
 async function settle(){await tick();await tick();}
 assert.ok($('site').options[0],'Site option fixture');
@@ -247,40 +249,26 @@ await $('exit').fire('click');$('medium').value='audio';await $('medium').fire('
 $('all-species').checked=false;await $('all-species').fire('change');assert.equal($('count').readOnly,false);$('count').value='3';await $('count').fire('input');assert.equal($('count').value,'3');
 console.log('Passed all-species sizing: Guajira, family/lifer intersections, unique family session, audio coverage, custom count.');
 
-// The route link opens a read-only itinerary; the copy can be edited and quizzed.
+// Trips use shared geography IDs; picker gestures are covered in the real DOM
+// phone/desktop suite. Here exercise the app handoff and legacy isolation.
 const {decodeRoute,nextVisitDate,routeCandidates}=await import('./dist/routes.mjs');
+const {validateTrip}=await import('./dist/trip-core.mjs');
 const progressBeforeRoute=store.get(PROGRESS_KEY),siteBeforeRoute=$('site').value,mediumBeforeRoute=$('medium').value;
-await $('nav-routes').fire('click');
-for(let i=0;i<10&&$('route-content').hidden;i++)await settle();
+const originalTripFetch=globalThis.fetch,originalTripOrigin=location.origin;
+globalThis.fetch=async(url,options)=>{
+ if(url==='/api/account')return Response.json({kind:'guest',permissions:[]});
+ if(url.startsWith('/api/geography/quiz?'))return Response.json({species:data.birds.slice(0,2),pool:data.birds.slice(0,2)});
+ return originalTripFetch(url,options);
+};
+await $('nav-routes').fire('click');await settle();
 assert.equal($('routes').hidden,false);assert.equal($('route-content').hidden,false);
-const routeActionsDisabled=()=>{assert.equal($('route-start').disabled,true);assert.equal($('route-share').disabled,true);};
-assert.equal($('route-title').value,'');assert.equal($('route-stops').options.length,0);routeActionsDisabled();
-$('route-title').value='Test itinerary';await $('route-title').fire('input');routeActionsDisabled();
-await $('route-add-stop').fire('click');routeActionsDisabled();
-const initialPlace=$('route-stops').options[0].options[1].options[0];
-assert.equal(initialPlace.value,'');
-assert.equal($('route-stops').options[0].options[2].options[0].value,'');
-initialPlace.value='jordan-dam';await initialPlace.fire('change');routeActionsDisabled();
-const initialDate=$('route-stops').options[0].options[2].options[0];
-initialDate.value='2027-09-27';await initialDate.fire('change');
-$('route-title').value='   ';await $('route-title').fire('input');routeActionsDisabled();
-$('route-title').value='Test itinerary';await $('route-title').fire('input');
-assert.equal($('route-start').disabled,false);assert.equal($('route-share').disabled,false);
-assert.match($('route-preview-status').textContent,/species.*Macaulay/);
-await $('route-add-stop').fire('click');$('route-single').checked=true;await $('route-single').fire('change');
-await $('route-share').fire('click');const routeLink=new URL($('route-link-value').value);
-assert.equal(routeLink.pathname,'/trips');
-assert.ok(routeLink.hash.startsWith('#trip='));
-const sharedRoute=decodeRoute(routeLink.hash,routeCatalog);
-assert.equal(sharedRoute.stops.length,2);assert.equal(sharedRoute.single,true);
-assert.equal(sharedRoute.stops[1].date,'2027-09-28');
-assert.equal(nextVisitDate('2027-12-31'),'2028-01-01');
-assert.equal(nextVisitDate('2028-02-28'),'2028-02-29');
-assert.equal(nextVisitDate('2027-02-28'),'2027-03-01');
-assert.ok(routeCandidates(sharedRoute,routeCatalog,data.birds).some(r=>r.bird?.id==='kirwar'));
-assert.ok(!routeCandidates({...sharedRoute,single:false},routeCatalog,data.birds).some(r=>r.bird?.id==='kirwar'));
-assert.throws(()=>decodeRoute('#route='+encodeURIComponent(JSON.stringify({...sharedRoute,extras:['unknown species']})),routeCatalog));
-history.pushState(null,'',routeLink.href);for(const fn of windowEvents.popstate)fn();await settle();
+assert.equal($('route-title').value,'');assert.equal($('route-stops').options.length,0);
+assert.equal($('route-start').disabled,true);assert.equal($('trip-save').disabled,true);assert.equal($('route-share').disabled,true);
+const itinerary={v:2,title:'Shared geography itinerary',stops:[{place:'US-NC-037',name:'Chatham County',date:'2027-09-27',trail:['world','continent:North America','US','US-NC','US-NC-037']}],single:false,extras:[]};
+const routeLink=new URL('/trips#trip='+encodeURIComponent(JSON.stringify(itinerary)),location.origin);
+history.pushState(null,'',routeLink.href);for(const fn of windowEvents.popstate)fn();
+for(let i=0;i<30&&$('route-start').disabled;i++)await new Promise(resolve=>setTimeout(resolve,20));
+assert.equal($('route-start').disabled,false,$('route-error').textContent);
 assert.equal($('route-editor').hidden,true);assert.equal($('route-shared').hidden,false);
 $('route-questions').value='1';await $('route-quiz-form').fire('submit');
 assert.equal($('session').hidden,false);assert.match($('session-label').textContent,/Trip prototype/);
@@ -288,54 +276,26 @@ $('question-image').onload();await $('reveal').fire('click');await $('next').fir
 assert.equal($('results').hidden,false);assert.equal(store.get(PROGRESS_KEY),progressBeforeRoute);
 await $('new-quiz').fire('click');await settle();assert.equal(location.hash,routeLink.hash);
 await $('route-copy-edit').fire('click');assert.equal(location.hash,'');assert.equal($('route-editor').hidden,false);
+assert.equal($('route-share').disabled,true,'Guests cannot publish trips');assert.equal($('trip-save').disabled,false);
+const priorConfirm=globalThis.confirm;globalThis.confirm=()=>true;await $('trip-save').fire('click');globalThis.confirm=priorConfirm;
+assert.equal(validateTrip(JSON.parse(store.get('aviquiz.saved-trip.v1'))).stops[0].place,'US-NC-037');
+await $('route-add-stop').fire('click');assert.equal($('route-stops').options[1].options[3].options[0].value,'2027-09-28');assert.equal($('trip-save').disabled,true,'A new stop requires an explicit location');
 await $('nav-practice').fire('click');assert.equal($('site').value,siteBeforeRoute);assert.equal($('medium').value,mediumBeforeRoute);
-console.log('Passed public route draft, link, quiz, copy, rarity toggle, and itinerary isolation.');
+globalThis.fetch=originalTripFetch;location.origin=originalTripOrigin;
+console.log('Passed shared-geography trip handoff, read-only/copy flow, guest save and sharing denial, next-day defaults and legacy practice/statistics isolation.');
 
-// A Caldas route uses real February candidates, and Add stop stays in that window.
-const oneStop={...sharedRoute,stops:[sharedRoute.stops[0]]};
-history.pushState(null,'','/routes#route='+encodeURIComponent(JSON.stringify(oneStop)));
-for(const fn of windowEvents.popstate)fn();await settle();await $('route-copy-edit').fire('click');
-const firstPlaceSelect=$('route-stops').options[0].options[1].options[0];
-firstPlaceSelect.value='L3218682';await firstPlaceSelect.fire('change');
-const firstDateInput=$('route-stops').options[0].options[2].options[0];
-firstDateInput.value='2028-02-28';await firstDateInput.fire('change');
-await $('route-add-stop').fire('click');await $('route-share').fire('click');
-const caldasRoute=decodeRoute(new URL($('route-link-value').value).hash,routeCatalog);
-assert.equal(caldasRoute.stops[0].date,'2028-02-28');
-assert.ok(caldasRoute.stops.some(stop=>stop.date==='2028-02-29'&&['L1252500','L4057071'].includes(stop.place)));
-const spring={...caldasRoute,stops:[{place:'L3218682',date:'2028-03-01'}]};
-assert.throws(()=>decodeRoute('#route='+encodeURIComponent(JSON.stringify(spring)),routeCatalog),/study window/);
-const invalidLeap={...spring,stops:[{place:'L3218682',date:'2027-02-29'}]};
-assert.throws(()=>decodeRoute('#route='+encodeURIComponent(JSON.stringify(invalidLeap)),routeCatalog),/valid visit date/);
-for(const place of ['L3218682','L1252500','L4057071']){
- const list=routeCandidates({...caldasRoute,stops:[{place,date:'2027-02-14'}]},routeCatalog,data.birds);
- assert.ok(list.filter(r=>r.bird).length>=20,place+' has a full default photo quiz');
-}
-console.log('Passed Caldas route picker, February date window, leap day, and playable photo coverage.');
-
-// The April itinerary can fit all eight stops, including single-year stops.
+// Archived pilot data still supports older itineraries; it is not the trip picker.
+const sharedRoute={v:1,title:'Legacy itinerary',stops:[{place:'jordan-dam',date:'2027-09-27'}],single:true,extras:[]};
+assert.equal(nextVisitDate('2027-12-31'),'2028-01-01');assert.equal(nextVisitDate('2028-02-28'),'2028-02-29');assert.equal(nextVisitDate('2027-02-28'),'2027-03-01');
+assert.ok(routeCandidates(sharedRoute,routeCatalog,data.birds).some(r=>r.bird?.id==='kirwar'));
+assert.ok(!routeCandidates({...sharedRoute,single:false},routeCatalog,data.birds).some(r=>r.bird?.id==='kirwar'));
+const caldasRoute={...sharedRoute,stops:[{place:'L3218682',date:'2028-02-28'}]};
+assert.throws(()=>decodeRoute('#route='+encodeURIComponent(JSON.stringify({...caldasRoute,stops:[{place:'L3218682',date:'2027-02-29'}]})),routeCatalog),/valid visit date/);
+for(const place of ['L3218682','L1252500','L4057071'])assert.ok(routeCandidates({...caldasRoute,stops:[{place,date:'2027-02-14'}]},routeCatalog,data.birds).filter(r=>r.bird).length>=20);
 const aprilIds=['L4221043','L1924284','L35649123','L10054711','L10047928','L41847287','L19781143','L2697672'];
-const aprilStart={...sharedRoute,title:'April in Colombia',stops:[{place:aprilIds[0],date:'2027-04-12'}],single:true};
-history.pushState(null,'','/routes#route='+encodeURIComponent(JSON.stringify(aprilStart)));
-for(const fn of windowEvents.popstate)fn();await settle();await $('route-copy-edit').fire('click');
-for(let i=1;i<8;i++)await $('route-add-stop').fire('click');
-assert.equal($('route-add-stop').disabled,false);
-await $('route-share').fire('click');
-const aprilRoute=decodeRoute(new URL($('route-link-value').value).hash,routeCatalog);
-assert.deepEqual(aprilRoute.stops.map(s=>s.place),aprilIds);
-assert.equal(aprilRoute.stops.at(-1).date,'2027-04-19');
-const aprilRows=routeCandidates(aprilRoute,routeCatalog,data.birds);
-assert.ok(aprilRows.filter(r=>r.bird).length>=20);
-assert.equal(new Set(aprilRows.map(row=>row.key)).size,aprilRows.length);
-assert.deepEqual(new Set(aprilRows.flatMap(row=>row.evidence.map(e=>e.place))),new Set(aprilIds));
-const sparse={...aprilRoute,stops:[{place:'L41847287',date:'2027-04-12'}],single:false};
-history.pushState(null,'','/routes#route='+encodeURIComponent(JSON.stringify(sparse)));
-for(const fn of windowEvents.popstate)fn();await settle();
-assert.match($('route-shared-stops').options[0].options[0].textContent,/1 sampled April/);
-assert.equal($('route-start').disabled,true);
-await $('route-copy-edit').fire('click');assert.equal($('route-share').disabled,false);
-$('route-single').checked=true;await $('route-single').fire('change');assert.equal($('route-start').disabled,false);
-console.log('Passed April eight-stop route, sparse-coverage display, and optional single-season questions.');
+const aprilRoute={...sharedRoute,title:'April in Colombia',stops:aprilIds.map((place,i)=>({place,date:'2027-04-'+(12+i)}))};
+const aprilRows=routeCandidates(aprilRoute,routeCatalog,data.birds);assert.ok(aprilRows.filter(r=>r.bird).length>=20);assert.equal(new Set(aprilRows.map(row=>row.key)).size,aprilRows.length);
+console.log('Passed legacy Caldas/April evidence, rarity filtering and leap-day validation without the retired picker assumptions.');
 
 // Exact trip checklist evidence can contribute without a multi-season claim.
 const exampleBird=data.birds[0];

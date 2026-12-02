@@ -49,3 +49,10 @@ console.log('Installed collection:',coverage.stats);
 
 const countyOnly=packageCoverage([{catalog:{birds:[]},index:{places:{'US-VA-001':{}}},nodes:[{id:'US-VA',kind:'subnational1',parent:'US'},{id:'US-VA-001',kind:'subnational2',parent:'US-VA'}]}],seed.nodes);
 assert.equal(countyOnly.stats.geographies,1);assert.equal(countyOnly.stats.sites,0);assert.ok(countyOnly.navigable.has('US-VA'));assert.equal(countyOnly.places.has('US-VA'),false);
+
+// Marketing coverage must distinguish completed-coming-soon data from installed data.
+const mapStatus=JSON.parse(await fs.readFile('data/coverage-map.json','utf8'));
+assert.deepEqual(mapStatus.soon.countries,['BO','BR','EC','PE']);assert.equal(mapStatus.soon.states.length,15);
+for(const tier of ['available','soon'])for(const id of [...mapStatus[tier].countries,...mapStatus[tier].states])assert.ok(html.includes('data-coverage-region="'+id+'" class="coverage-'+tier),'Map tier for '+id);
+for(const id of ['US-PA','US-WV','US-CN'])assert.ok(!html.includes('data-coverage-region="'+id+'" class="coverage-soon'),'Incomplete jobs must not appear completed');
+assert.ok(!mapStatus.soon.states.includes('US-NC'));assert.equal(mapStatus.available.countries.includes('CO'),true);

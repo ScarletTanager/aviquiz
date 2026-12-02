@@ -50,5 +50,7 @@
   "alpha0301Storage": "Como visitante puedes guardar un viaje en el navegador; con sesión iniciada puedes guardar hasta diez viajes privados, editarlos y eliminarlos.",
   "alpha0301Sharing": "Haz públicos los viajes que elijas y comparte enlaces para que cualquiera pueda ver el itinerario y practicar sin iniciar sesión. Solo quien creó el viaje puede editar o eliminar el original.",
   "alpha0301Mobile": "La creación de viajes, la selección de ubicaciones, la edición y la vista pública se adaptan a las pantallas de celular con controles fáciles de usar al tacto.",
-  "alpha0301Taxonomy": "El pie de página identifica los datos de eBird de septiembre de 2026 que sustentan nuestra información geográfica y taxonomía, y explica las limitaciones ante divisiones de especies más recientes."
+  "alpha0301Taxonomy": "El pie de página identifica los datos de eBird de septiembre de 2026 que sustentan nuestra información geográfica y taxonomía, y explica las limitaciones ante divisiones de especies más recientes.",
+  "alpha0302Intro": "Incluye las funciones para guardar y compartir viajes de v0.3.0-alpha.1, con un mapa actualizado de la cobertura próxima.",
+  "alpha0302Map": "El mapa de inicio señala como próximas las ubicaciones cuyos datos ya se procesaron: Bolivia, Brasil, Ecuador, Perú, otros catorce estados de Estados Unidos y el Distrito de Columbia. Estas ubicaciones aún no están habilitadas para cuestionarios."
 }

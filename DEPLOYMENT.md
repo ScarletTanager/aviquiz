@@ -1336,3 +1336,14 @@ Release classification: new user-facing features, including mobile support, requ
 a minor-version bump during pre-1.0 development. Fixes/refinements may advance the
 existing alpha prerelease number. Preserve immutable historical tags; do not
 retroactively retag earlier mobile-capable releases.
+
+## Mandatory GitHub security release gate
+
+For every release, push candidate source to dev, dispatch `security.yml` against
+that exact commit, and require a successful conclusion **before publishing the
+release tag, GitHub release or staging deployment**. Running this workflow is
+mandatory and authorized without another conversational permission question.
+Record the run URL, head SHA and conclusion in the release receipt. Any source
+change invalidates that result; test the changed source again. Production
+promotion additionally requires user approval of staging and the same tested
+source. Local tests or a merely queued/running workflow do not satisfy this gate.

@@ -60,3 +60,13 @@ New user-facing capabilities, including mobile browser support, bump the minor
 version while AviQuiz is pre-1.0 (for example v0.3.0-alpha.1). Fixes/refinements
 within that capability line may advance its alpha prerelease number. Do not
 rewrite published tags to retroactively reclassify earlier releases.
+
+## Mandatory security release gate
+
+For every new release, run GitHub Security checks (`security.yml`) against the
+exact candidate commit and require success before publishing its release tag,
+creating its GitHub release, or deploying staging/production. This is a standing
+requirement and authorization; do not ask whether to run it. Push candidate source
+to dev first so GitHub can test it. Record the run URL, commit SHA and successful
+conclusion. Local tests do not replace this gate. A changed candidate needs a new
+passing run; promotion may reuse the recorded success only for the same source.

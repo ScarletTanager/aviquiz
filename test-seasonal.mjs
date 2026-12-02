@@ -37,5 +37,5 @@ for(const place of ['CO','US-NC']){
  const result=await app.fetch(new Request('https://test/api/geography/quiz?'+new URLSearchParams({place,from:'2026-09-01',to:'2026-09-30'})),fixture.env);assert.equal(result.status,200);assert.ok((await result.json()).pool.length>0);
 }
 const launch=await app.fetch(new Request('https://test/explore'),{});assert.equal(launch.status,200);
-const code=await app.fetch(new Request('https://test/geography-ui.mjs'),{});assert.ok((await code.text()).includes('/api/geography/quiz?'));
+for(const module of ['geography-ui.mjs','geography-data.mjs','trip-core.mjs']){const code=await app.fetch(new Request('https://test/'+module),{});assert.equal(code.status,200);assert.match(code.headers.get('content-type'),/javascript/);}
 console.log('Passed common package API, range digest, failure, family, photo dates, credits, navigation, historical masks, leap day, and New Year checks.');

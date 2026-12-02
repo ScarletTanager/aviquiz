@@ -50,5 +50,7 @@
   "alpha0301Storage": "Guests can save one trip in their browser; signed-in users can save up to ten private trips, edit them and delete them.",
   "alpha0301Sharing": "Make selected trips public and share links that anyone can use to view the itinerary and take quizzes without signing in. Only the creator can edit or delete the original.",
   "alpha0301Mobile": "Trip creation, location selection, editing and public viewing adapt to phone screens with touch-friendly controls.",
-  "alpha0301Taxonomy": "The footer identifies the September 2026 eBird dataset behind our geography data and taxonomy, including the limitations of more recent species splits."
+  "alpha0301Taxonomy": "The footer identifies the September 2026 eBird dataset behind our geography data and taxonomy, including the limitations of more recent species splits.",
+  "alpha0302Intro": "Includes the saved and shared trip features from v0.3.0-alpha.1, with an updated map of upcoming coverage.",
+  "alpha0302Map": "The homepage map marks completed datasets for Bolivia, Brazil, Ecuador, Peru, fourteen additional US states and the District of Columbia as coming soon. These locations are not yet enabled for quizzes."
 }
