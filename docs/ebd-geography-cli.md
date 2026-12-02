@@ -53,7 +53,7 @@ elapsed work is complete. A small geography can still need large foreign scans.
 | `completed` | Results of successfully completed stages; an empty object means no stage has been accepted yet, even if large intermediate extracts exist. Recovery records its result under `completed.extract`. |
 | `stage_directory` | Current attempt's files, progress and any error.log. Failed attempts are retained. |
 | `started_at` | Unix timestamp in seconds for the current worker attempt, reset by recovery/restart. |
-| `finished_at` | Timestamp of a terminal attempt. Currently an old value can survive restart/recovery: while status is running, ignore it. |
+| `finished_at` | Timestamp of a terminal attempt. Older workers could retain a stale value across restart/recovery; new workers clear it. While status is running, ignore any old value. |
 | `pid` | Worker supervisor process, not necessarily the subprocess doing the expensive stage. |
 | `error` | Failure summary; read the complete referenced error.log for its cause. |
 | `progress` | Latest available stage detail, loaded from progress.json or the aggregation manifest.json. It is not an independent job-completion indicator. |
@@ -99,6 +99,7 @@ in later phases and are not reset to indicate a new overall percentage.
 | --- | --- | --- |
 | `sampling` | Load/check the geography's sampling events and eligibility. | `metrics.sampling_rows` versus the completed extract manifest's sampling row count. |
 | `deduplicate_outings` | Index events and combine shared submissions into independent outings; flag conflicting local metadata. | SQL/index work; no reliable intermediate percentage. |
+| `build_shared_lookup_filters` | Build bounded prefilters over local event/shared-group IDs; every candidate match is checked exactly in SQLite. | `metrics.shared_lookup_event_keys`, `shared_lookup_group_keys` and `shared_lookup_filter_bytes`; no unbounded Python ID sets. |
 | `cross_region_shared_groups` | Verify/scan foreign sampling partitions to detect duplicated event IDs and conflicting shared groups. | `metrics.external_sampling_rows_checked` grows across foreign sources. It is not a count of local observations; current status has no denominator/source-completion list. Initial checksum verification may leave it unchanged. |
 | `observations` | Match observations to events, apply taxonomy/approval rules, deduplicate outing/species detections, and quarantine inconsistent outings. | `metrics.observation_rows` versus the completed extract manifest's observation row count. Final reconciliation/quarantine SQL follows the scan under the same phase. |
 | `place_membership` | Associate valid outings with supported region levels and public hotspots. | No explicit processed/total counter; other metrics can remain unchanged. |
@@ -474,3 +475,28 @@ before `scripts/collect-photos audit --retry-gaps`; it prepares retries without
 fetching photos, removing assets or clearing Cornell cooldowns/blocks. Start the
 normal collector afterwards. Filters and incident-window examples are in
 [RUNBOOK.md: Audit coverage and retry gaps](../RUNBOOK.md#audit-coverage-and-retry-gaps).
+
+## Resource-limit failures and safe resume
+
+New workers record `resource_limit` in job status and `resource-limit.json` in
+the stopped attempt. `violations` names free_disk, job_disk, runtime or memory;
+`observed` contains free_bytes, job_bytes, elapsed_seconds and rss_bytes; `limits`
+contains reserve_free_bytes, disk_bytes, seconds and memory_bytes. The stable
+code is AQ-EBD-001. An RSS value of null means a measurement was unavailable;
+it is not evidence that memory was exceeded. Older workers emitted only a
+combined resource-limit message, so their exact trigger may be unprovable later.
+
+The December 2 Florida attempt completed extraction (5,234,054 sampling rows and
+73,214,445 observation rows) and stopped early in shared-checklist reconciliation.
+The then-unbounded Python event-ID set was a likely memory cause; no RSS snapshot
+was retained. The replacement uses fixed-size prefilters plus exact indexed SQL
+checks, including explicit tests forcing all prefilter matches to be false
+positives. These cannot create false duplicate events or quarantined outings.
+Default caps remain 768 MiB worker RSS, 20 GiB job storage and 60 GiB free disk.
+
+Use `scripts/process-ebd start US-FL --resume` after correcting the cause. It
+verifies/reuses completed extraction and restarts aggregation in a new folder;
+it does not continue an incomplete SQLite transaction. Failed attempt files
+remain and count toward the job disk budget. `recover` is only for incomplete
+extraction, not this situation. Never manually label an incomplete aggregate
+complete or remove source checksums/limits.

@@ -121,3 +121,15 @@ its saved backoff (at least 30 minutes, extended by Retry-After) and bounded fai
 attempts. Requeue selected underfilled review/empty/partial jobs through the audit
 workflow after upstream health improves. Do not fabricate dates or clear host
 blocks. No raw provider body, credential-bearing URL or headers are logged.
+
+### `AQ-EBD-001`: EBD processing resource limit
+
+The supervisor stopped a stage after a configured free-disk, job-size, runtime or
+RSS threshold was exceeded. Read state.resource_limit.violations and its observed
+versus limits values; the same record is retained in that attempt's
+resource-limit.json. This is a controlled stop, not proof of corrupt input.
+Completed stages can be reused with --resume; failed aggregation restarts into a
+new attempt directory. Preserve extracts and private reconciliation evidence.
+Do not disable the memory or free-disk safeguards to force a retry. Shared-group
+lookup prefilters are bounded and require exact indexed SQL confirmation; their
+bytes/keys appear in aggregation progress. See the CLI guide and RUNBOOK.md.

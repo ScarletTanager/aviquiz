@@ -6,6 +6,7 @@ import csv
 from datetime import date
 from functools import lru_cache
 import gc
+import hashlib
 import importlib.util
 import json
 import os
@@ -23,6 +24,26 @@ p = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(p)
 b = p.benchmark
 GIB = 1024 ** 3
+
+
+class BoundedMembership:
+    """Fixed-size negative prefilter; every positive requires an exact SQL lookup."""
+    def __init__(self, count, max_bytes):
+        desired=max(8,(count*16+7)//8)
+        size=min(1<<(desired-1).bit_length(),1<<(max(8,max_bytes).bit_length()-1))
+        self.bits=bytearray(size);self.mask=size*8-1
+
+    def positions(self,value):
+        digest=hashlib.blake2b(value,digest_size=16).digest()
+        first=int.from_bytes(digest[:8],'little');step=int.from_bytes(digest[8:],'little')|1
+        return first&self.mask,(first+step)&self.mask,(first+2*step)&self.mask
+
+    def add(self,value):
+        for position in self.positions(value):self.bits[position>>3]|=1<<(position&7)
+
+    def __contains__(self,value):
+        first,second,third=self.positions(value)
+        return bool(self.bits[first>>3]&(1<<(first&7)) and self.bits[second>>3]&(1<<(second&7)) and self.bits[third>>3]&(1<<(third&7)))
 
 
 def load(path):
@@ -192,10 +213,20 @@ def aggregate(config):
         ''')
         db.commit()
         metrics['local_conflicting_outings'] = db.execute("SELECT COUNT(*) FROM audit").fetchone()[0]
-        # Check every other sampling partition for relevant NC IDs, without
-        # loading the world into memory or staging private unrelated records.
-        groups = {r[0][2:].encode() for r in db.execute("SELECT outing FROM outings WHERE outing LIKE 'g:%'")}
-        event_ids = {r[0].encode() for r in db.execute('SELECT event FROM events')}
+        # Large Python identifier sets exceed the worker budget on busy regions.
+        # Bounded prefilters reject most foreign keys; indexed SQL proves matches.
+        event_count=db.execute('SELECT COUNT(*) FROM events').fetchone()[0]
+        group_count=db.execute("SELECT COUNT(*) FROM outings WHERE outing LIKE 'g:%'").fetchone()[0]
+        event_ids=BoundedMembership(event_count,min(32*1024**2,max(1024,config['memory_bytes']//24)))
+        groups=BoundedMembership(group_count,min(4*1024**2,max(1024,config['memory_bytes']//192)))
+        metrics['shared_lookup_filter_bytes']=len(event_ids.bits)+len(groups.bits)
+        progress('build_shared_lookup_filters',True)
+        for counter,row in enumerate(db.execute('SELECT event FROM events'),1):
+            event_ids.add(row[0].encode());metrics['shared_lookup_event_keys']=counter
+            if counter%200000==0:progress('build_shared_lookup_filters')
+        for counter,row in enumerate(db.execute("SELECT outing FROM outings WHERE outing LIKE 'g:%'"),1):
+            groups.add(row[0][2:].encode());metrics['shared_lookup_group_keys']=counter
+            if counter%200000==0:progress('build_shared_lookup_filters')
         progress('cross_region_shared_groups', True)
         signature = db.cursor()
         foreign_sources = []
@@ -230,17 +261,19 @@ def aggregate(config):
                     if in_scope(scope_row, region):
                         continue
                     metrics['external_sampling_rows_checked'] += 1
-                    if values[index['SAMPLING EVENT IDENTIFIER']] in event_ids:
+                    foreign_event=values[index['SAMPLING EVENT IDENTIFIER']]
+                    if foreign_event in event_ids and signature.execute('SELECT 1 FROM events WHERE event=?',(foreign_event.decode(),)).fetchone():
                         metrics['cross_region_duplicate_event_ids'] += 1
                     group = values[index['GROUP IDENTIFIER']]
                     if group in groups and values[index['ALL SPECIES REPORTED']]==b'1' and values[index['PROTOCOL CODE']] in (b'P21',b'P22'):
-                        metrics['external_shared_copies'] += 1
                         outing='g:'+group.decode()
                         current=signature.execute('SELECT day,county,locality,loc_type FROM outings WHERE outing=?',(outing,)).fetchone()
-                        foreign=tuple(values[index[n]].decode() for n in ['OBSERVATION DATE','COUNTY CODE','LOCALITY ID','LOCALITY TYPE'])
-                        if current is None or tuple(current)!=foreign or not in_scope(scope_row, region):
-                            db.execute('UPDATE outings SET valid=0 WHERE outing=?',(outing,))
-                            db.execute("INSERT INTO audit VALUES ('outing',?,'cross_region_shared_group_conflict')",(outing,))
+                        if current is not None:  # False positives cannot alter audit/outings.
+                            metrics['external_shared_copies'] += 1
+                            foreign=tuple(values[index[n]].decode() for n in ['OBSERVATION DATE','COUNTY CODE','LOCALITY ID','LOCALITY TYPE'])
+                            if tuple(current)!=foreign or not in_scope(scope_row, region):
+                                db.execute('UPDATE outings SET valid=0 WHERE outing=?',(outing,))
+                                db.execute("INSERT INTO audit VALUES ('outing',?,'cross_region_shared_group_conflict')",(outing,))
                     if metrics['external_sampling_rows_checked'] % 200000==0:
                         db.commit(); progress('cross_region_shared_groups')
             db.commit()

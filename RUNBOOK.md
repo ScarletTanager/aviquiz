@@ -1374,3 +1374,15 @@ again once. This creates the opaque cookie shared by same-origin tabs. Browser
 statistics are neither erased nor automatically imported by deployment. Key files
 must remain deployment-specific; no new AWS key or Cognito account change was
 performed for this promotion.
+
+## EBD resource-limit diagnosis
+
+`AQ-EBD-001` identifies a controlled supervisor stop. Inspect `resource_limit` in
+`process-ebd status` and the current attempt's `resource-limit.json` for the exact
+violations and measured thresholds; an older combined error cannot establish the
+trigger by itself. Aggregation's build_shared_lookup_filters phase exposes bounded
+lookup bytes and keys built, followed by cross_region_shared_groups. All positive
+prefilter candidates are checked in SQLite, preserving exact reconciliation.
+After fixing a failed aggregation, `scripts/process-ebd start <GEO> --resume`
+reuses validated completed extraction and starts a new aggregate attempt. Keep
+failed evidence and disk/memory floors. See docs/ebd-geography-cli.md.

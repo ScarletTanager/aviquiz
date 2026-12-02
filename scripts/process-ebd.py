@@ -37,10 +37,19 @@ def locked(job):
     except BlockingIOError: handle.close(); return None
     return handle
 
+def resource_violations(observed,config):
+    return [name for name,failed in [
+        ('free_disk',observed['free_bytes']<config['reserve_free_bytes']),
+        ('job_disk',observed['job_bytes']>config['disk_bytes']),
+        ('runtime',observed['elapsed_seconds']>config['seconds']),
+        ('memory',observed['rss_bytes'] is not None and observed['rss_bytes']>config['memory_bytes'])] if failed]
+
+
 def worker(job):
     lock = locked(job)
     if lock is None: raise ValueError('This geography already has a running job')
     info = state(job); config = info['config']; started = time.time()
+    for key in ('resource_limit','finished_at','error'):info.pop(key,None)
     info.update(status='running', pid=os.getpid(), started_at=started); write(job/'state.json', info)
     try:
         for stage in ('extract', 'aggregate', 'export'):
@@ -65,8 +74,12 @@ def worker(job):
             try:
                 while child.poll() is None:
                     rss = data.b.rss_for(child.pid)
-                    if shutil.disk_usage(job).free < config['reserve_free_bytes'] or data.b.directory_bytes(job) > config['disk_bytes'] or time.time()-started > config['seconds'] or (rss is not None and rss > config['memory_bytes']):
-                        raise RuntimeError('Disk reserve, job size, memory, or runtime limit reached')
+                    observed=dict(free_bytes=shutil.disk_usage(job).free,job_bytes=data.b.directory_bytes(job),elapsed_seconds=time.time()-started,rss_bytes=rss)
+                    violations=resource_violations(observed,config)
+                    if violations:
+                        info['resource_limit']=dict(code='AQ-EBD-001',violations=violations,observed=observed,limits={k:config[k] for k in ['reserve_free_bytes','disk_bytes','seconds','memory_bytes']})
+                        write(folder/'resource-limit.json',info['resource_limit'])
+                        raise RuntimeError('Resource limit reached: '+', '.join(violations)+'; see resource_limit measurements in status')
                     time.sleep(2)
             finally:
                 if child.poll() is None:

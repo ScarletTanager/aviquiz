@@ -20,6 +20,7 @@ export const ERRORS=Object.freeze({
  'AQ-COLLECT-001':{message:'The dedicated collector login browser could not remain open; collection was not started.',retryable:false},
  'AQ-COLLECT-002':{message:'Photo coverage audit or retry preparation failed; no partial requeue was committed.',retryable:false},
  'AQ-COLLECT-003':{message:'Catalog service/data failure prevented accepting photo results; collection backoff applies.',retryable:true},
+ 'AQ-EBD-001':{message:'EBD processing stopped at a configured resource limit; completed stages remain available.',retryable:false},
  'AQ-AUTH-001':{message:'Session maintenance failed; pending cleanup or provider revocations remain queued.',retryable:false},
  'AQ-DB-001':{message:'The application database operation failed.',retryable:false},
  'AQ-APP-001':{message:'An unexpected application error interrupted the request.',retryable:false},

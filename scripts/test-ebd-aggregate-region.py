@@ -24,6 +24,29 @@ class AggregateTests(unittest.TestCase):
     def tearDown(self):
         self.limits.stop();self.nice.stop();self.temp.cleanup()
 
+    def test_bounded_filter_has_no_false_negatives_and_honors_cap(self):
+        index=a.BoundedMembership(10_000_000,1024)
+        self.assertLessEqual(len(index.bits),1024)
+        for n in range(10000):index.add(('S'+str(n)).encode())
+        self.assertTrue(all(('S'+str(n)).encode() in index for n in range(10000)))
+
+    def test_filter_false_positives_do_not_change_exact_reconciliation(self):
+        config=self.inputs()
+        with patch.object(a.BoundedMembership,'__contains__',return_value=True):report=a.aggregate(config)
+        self.assertEqual(report['metrics']['cross_region_conflicting_outings'],1)
+        self.assertEqual(report['metrics'].get('cross_region_duplicate_event_ids',0),0)
+        self.assertEqual(report['metrics']['external_shared_copies'],1)
+        self.assertEqual(report['metrics']['eligible_independent_outings'],5)
+
+    def test_bounded_filter_still_detects_exact_foreign_event_duplicates(self):
+        config=self.inputs();manifest_path=Path(config['manifest']);manifest=json.loads(manifest_path.read_text())
+        item=manifest['partitions'][1];file=manifest_path.parent/item['files']['sampling']['path']
+        with gzip.open(file,'rt') as f:lines=f.readlines()
+        header=lines[0].rstrip('\n').split('\t');row=lines[1].rstrip('\n').split('\t');row[header.index('SAMPLING EVENT IDENTIFIER')]='S1'
+        with gzip.open(file,'wt') as f:f.write(lines[0]);f.write('\t'.join(row)+'\n')
+        item['files']['sampling'].update(bytes=file.stat().st_size,sha256=a.p.checksum(file));manifest_path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError,'Event identifiers occur'):a.aggregate(config)
+
     def inputs(self, mismatch=False, quarantined_mismatch=False, valid_date_mismatch=False, ineligible_shared_mismatch=False, geography_mismatch=False, outside=False):
         sampling=[]
         def event(code,group,day,loc='L651593',kind='H',county='US-NC-037',protocol='P21',state='US-NC'):

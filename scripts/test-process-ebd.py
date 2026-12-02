@@ -19,8 +19,17 @@ def module(name,file):
     spec=importlib.util.spec_from_file_location(name,HERE/file); result=importlib.util.module_from_spec(spec);spec.loader.exec_module(result);return result
 tests=module('aggregate_tests','test-ebd-aggregate-region.py')
 geo=module('geo','ebd-geography-data.py')
+cli=module('geo_cli','process-ebd.py')
 
 class GeographyTests(tests.AggregateTests):
+    def test_resource_limit_diagnostics_distinguish_thresholds(self):
+        config=dict(reserve_free_bytes=60,disk_bytes=20,seconds=24,memory_bytes=768)
+        observed=dict(free_bytes=61,job_bytes=19,elapsed_seconds=23,rss_bytes=767)
+        self.assertEqual(cli.resource_violations(observed,config),[])
+        for field,value,reason in [('free_bytes',59,'free_disk'),('job_bytes',21,'job_disk'),('elapsed_seconds',25,'runtime'),('rss_bytes',769,'memory')]:
+            with self.subTest(reason=reason):self.assertEqual(cli.resource_violations(dict(observed,**{field:value}),config),[reason])
+        self.assertEqual(cli.resource_violations(dict(observed,rss_bytes=None),config),[])
+
     def append_taxon(self, inputs, scientific='Deconychura [undescribed form]', category='form'):
         path=Path(inputs['manifest']);manifest=json.loads(path.read_text());entry=manifest['partitions'][0]
         file=path.parent/entry['files']['observations']['path']
