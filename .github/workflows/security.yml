@@ -63,6 +63,7 @@ jobs:
           node test-review-permissions.mjs
           node test-http.mjs
           node test-invitations.mjs
+          node test-trips-api.mjs --sqlite
           node test-navigation.mjs
           node test-quiz-launch.mjs
           node test-release-notes.mjs

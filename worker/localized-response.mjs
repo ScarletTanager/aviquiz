@@ -6,7 +6,7 @@ const escapeRegExp=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 // application-owned top-level display fields; never translate domain data,
 // nested review documents, identifiers, audit records, or branch on this text.
 for(const [namespace,bundle]of Object.entries(english)){
- if(!/^(worker-|server-|geography-core$|review-core$|statistics-history$|routes$|common$)/.test(namespace))continue;
+ if(!/^(worker-|server-|geography-core$|review-core$|statistics-history$|routes$|trips$|common$)/.test(namespace))continue;
  for(const [key,text]of Object.entries(bundle)){
   if(namespace==='common'&&!['noStorage','badSize','badRecord','badLength','otherAreas','badChunk'].includes(key))continue;
   const translated=spanish[namespace]?.[key];if(!translated)continue;

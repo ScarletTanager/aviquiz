@@ -1312,3 +1312,13 @@ and geography-deployment checks, and `npm run check:i18n`. The geography integra
 fixture needs the supported Python: `AVIQUIZ_PYTHON=/opt/homebrew/bin/python3.13`
 on this development machine. This change does not alter the active serving
 registry, upload objects, rewrite taxonomy records, or touch the running collector.
+
+## Saved trips migration (0007)
+
+Any candidate including the saved-trip feature must apply `0007_saved_trips` and,
+for PostgreSQL, `deploy/trips-runtime-grants.sql` before activation. Both are
+included by the production packager. Staging applies the Drizzle migration and
+journal through the normal publisher. No new secret or AWS action is needed.
+Back up user-created trips as application data; retain the additive table on a
+code-only rollback. See [docs/trips.md](docs/trips.md#deployment-checklist) for the
+complete target-specific checklist, runtime-role smoke checks and recovery.

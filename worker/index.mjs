@@ -21,6 +21,7 @@ import {trustedSiteOwner} from './account-api.mjs';
 import {accountApi} from './account-api.mjs';
 import {ncApi} from './nc-api.mjs';
 import {seasonalApi} from './seasonal-api.mjs';
+import {tripsApi} from './trips-api.mjs';
 import {statisticsApi} from './statistics-api.mjs';
 import {geographyApi} from './geography-api.mjs';
 import {invitationApi} from './invitations.mjs';
@@ -53,6 +54,7 @@ export async function api(request,env,{verifyIdentity}={}){
     const expected=request.headers.get('x-aviquiz-account');
     if(expected&&(await verifyIdentity(request))?.subject!==expected)return new Response(JSON.stringify({error:t('worker-sessions:accountChanged')}),{status:409,headers:{'content-type':'application/json','cache-control':'no-store','x-aviquiz-account-changed':'true'}});
   }
+  if(path==='/api/trips'||path.startsWith('/api/trips/'))return tripsApi(request,env,{verifyIdentity});
   if(path==='/api/metrics/report')return metricsApi(request,env,{verifyIdentity});
   if(path==='/api/statistics'||path.startsWith('/api/statistics/'))return statisticsApi(request,env,{verifyIdentity});
   if(['/api/geography/quiz','/api/geography/catalog','/api/geography/import'].includes(path))return seasonalApi(request,env);

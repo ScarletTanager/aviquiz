@@ -227,3 +227,16 @@
 .data-provenance summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0;color:var(--ink)}
 .data-provenance p{max-width:75ch;margin:0 0 12px;font-size:.875rem;line-height:1.6;color:var(--muted)}
 .data-provenance summary:focus-visible{outline:2px solid var(--orange);outline-offset:3px}
+
+/* Saved trips remain separate from the editor and scroll within narrow screens. */
+.trip-library{margin:0 0 32px;padding-bottom:24px;border-bottom:1px solid var(--line)}
+.trip-library .route-actions{flex-wrap:wrap;margin-top:16px;align-items:center}
+.trip-library input[type=checkbox]{width:18px;height:18px;margin:0}
+.trip-library .route-table td:first-child{min-width:38px;width:38px}
+.trip-library .route-table td:nth-child(n+2){font-size:14px}
+.trip-library .route-table td:last-child{text-align:left}
+#route-quiz-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,110px);align-items:end}
+#route-quiz-form>label[for=trip-quiz-scope]{grid-column:1/-1;max-width:none}
+#trip-quiz-scope{grid-column:1/-1;width:100%}
+#route-quiz-form>button{min-height:44px}
+#route-content[aria-busy=true] input,#route-content[aria-busy=true] select{pointer-events:none}

@@ -133,3 +133,18 @@ new attempt directory. Preserve extracts and private reconciliation evidence.
 Do not disable the memory or free-disk safeguards to force a retry. Shared-group
 lookup prefilters are bounded and require exact indexed SQL confirmation; their
 bytes/keys appear in aggregation progress. See the CLI guide and RUNBOOK.md.
+
+### `AQ-TRIP-001`: saved-trip storage request failed
+
+Read the request ID and safe cause chain; confirm migration 0007 and the runtime
+role's saved-trip and existing audit grants. Check database connectivity and disk
+health. Saves/visibility changes/deletes roll back if their audit write fails.
+Retain the user's draft and retry after fixing the cause; never mask this as an
+empty trip list. See [trips troubleshooting](trips.md#troubleshooting).
+
+### `AQ-TRIP-002`: trip identity verification failed
+
+The request could not establish its account identity and was not downgraded to
+guest access. Check session/provider diagnostics, clock and connectivity using
+the correlated request. Do not bypass private-trip authorization. Guest quiz
+creation remains available independently of account storage.

@@ -1396,3 +1396,13 @@ preserve failure evidence, inspect exact limits/errors, compare source/reference
 taxonomy read-only, select recover versus resume, and validate the output bundle.
 It records the December 2 Florida export/name-update incident and its recovery.
 Do not infer a repeated resource issue merely because the same geography failed.
+
+## Saved trips
+
+The current saved-trip controller is `worker/trips-api.mjs`, with migration 0007.
+Its ownership policy supersedes the dormant membership prototype for live trip
+requests. Guests save one browser trip; active accounts save ten private-by-default
+trips and may make them public. See [docs/trips.md](docs/trips.md) for storage,
+public-link revocation, quota/version conflicts, backup, deployment and diagnostics.
+A 503 must not be presented as an empty trip list. Use request IDs and
+`AQ-TRIP-001`/`AQ-TRIP-002` safe diagnostics; never log itinerary contents.

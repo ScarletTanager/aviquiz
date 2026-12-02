@@ -1,3 +1,4 @@
+import {runTripTests} from './test-trips-api.mjs';
 import {runMetricsTests} from './test-metrics-api.mjs';
 import {runSessionTests} from './test-sessions.mjs';
 import {runLocationCacheTests} from './test-geography.mjs';
@@ -47,7 +48,7 @@ let adminClient;
 try {
   adminClient=new pg.Client({connectionString:pgURL});await adminClient.connect();
   for(const config of configs) {
-    assert.equal((await migrateDatabase(config)).applied.length,config.DB_DRIVER==='sqlite'?7:6);
+    assert.equal((await migrateDatabase(config)).applied.length,config.DB_DRIVER==='sqlite'?8:7);
     assert.equal((await migrateDatabase(config)).applied.length,0);
     const env=await createDatabaseEnvironment({...config,REVIEW_OWNER_EMAIL:'owner@example.org',REVIEW_AGENT_KEY:'local-review-test-only'});
     const db=databaseForEnvironment(env),service=accountService(db);
@@ -139,6 +140,8 @@ try {
     await runStatisticsTests(db);
     await runSessionTests(db);
     await runMetricsTests(db);
+    await runTripTests(db);
+
     await db.close();
     console.log(`Passed ${config.DB_DRIVER}: migrations/idempotence, permanent identities, grant isolation/revocation, atomic audit rollback, immutable audit, staged trip permissions, parameter binding, guest quiz, protected reviews, revisions, cross-origin denial, concurrent approval guard, standalone header/bootstrapping denial.`);
   }
@@ -146,8 +149,10 @@ try {
   await adminClient.query('SET search_path TO transfer_test');
   await adminClient.query(await fs.readFile('migrations/postgres/0001_reviews_accounts.sql','utf8'));
   await adminClient.query(await fs.readFile('migrations/postgres/0004_user_statistics.sql','utf8'));
+  await adminClient.query(await fs.readFile('migrations/postgres/0007_saved_trips.sql','utf8'));
   const fixture={format:'aviquiz-database-snapshot',version:1,tables:{
     app_users:[{id:'u1',email:'test@example.org',status:'active',created_at:'2026-11-19T00:00:00Z'}],
+    saved_trips:[{id:'b07dc09f-583b-4847-9b69-6917cb5a21e0',owner_user_id:'u1',slot:1,title:'Transfer trip',document_json:JSON.stringify({v:1,title:'Transfer trip',stops:[{place:'chatham',date:'2026-09-25'}],single:false,extras:[]}),visibility:'private',revision:2,mutation:'transfer-fixture',created_at:'2026-12-02T00:00:00Z',updated_at:'2026-12-02T00:00:00Z'}],
     app_identities:[{issuer:'https://identity.example',subject:'subject1',user_id:'u1'}],
     app_grants:[{user_id:'u1',permission:'system.admin'}],
     app_bootstrap:[{id:1,user_id:'u1',attempt:'attempt1',created_at:'2026-11-19T00:00:00Z'}],

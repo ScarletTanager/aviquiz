@@ -50,6 +50,13 @@
       "when": 1796036400000,
       "tag": "0006_site_metrics",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796216400000,
+      "tag": "0007_saved_trips",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,32 @@
 
 Status: current implementation, updated November 18, 2026; standalone PostgreSQL/SQLite adapters are locally tested and not yet deployed. Proposed capabilities are identified separately below. This file retains the filename requested for the architecture document.
 
+## Trips storage and sharing (December 2, 2026; dev only)
+
+The existing trip editor and photo-quiz engine now connect to an owner-only saved
+trip API. Guests explicitly save one trip in browser storage; registered users
+save up to ten in `saved_trips` on SQLite/D1 or PostgreSQL. New trips are private;
+public UUID links support guest viewing and whole-trip/single-stop practice.
+Unique owner/slot constraints, revision guards and transactional append-only audits
+protect quota, concurrent edits and ownership. No collaborator or administrator
+editing override is exposed. This is separate from the older staged membership
+schema. See [docs/trips.md](docs/trips.md) for scope, request contract and operations.
+
+```mermaid
+flowchart LR
+  Editor[Trip editor / saved-trip table] -->|explicit guest Save| Browser[One localStorage trip]
+  Editor -->|verified account writes| API[Saved-trip API]
+  Visitor[Public-link visitor] -->|public read / quiz scope| API
+  API --> Identity[Verified session / permanent principal]
+  API --> DB[(SQLite / D1 / PostgreSQL)]
+  DB --> Trips[Trip documents and ten owner slots]
+  DB --> Audit[Append-only action audit]
+  Editor --> Engine[Existing photo-quiz engine]
+  Visitor --> Engine
+  Catalog[Existing supported-stop catalog] --> Editor
+  Catalog --> API
+```
+
 ## System context
 
 ### Personal statistics MVP on dev (not deployed)
