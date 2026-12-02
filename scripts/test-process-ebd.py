@@ -22,6 +22,27 @@ geo=module('geo','ebd-geography-data.py')
 cli=module('geo_cli','process-ebd.py')
 
 class GeographyTests(tests.AggregateTests):
+    def test_short_status_is_compact_scoped_and_preserves_default_json(self):
+        jobs=self.root/'short-jobs';jobs.mkdir();states={}
+        for scope,status in [('US-FL','completed'),('BR','failed'),('PE','running')]:
+            folder=jobs/scope;folder.mkdir();states[scope]=dict(config={'scope':scope},status=status,phase='export')
+            (folder/'state.json').write_text(json.dumps(states[scope]))
+        command=[sys.executable,str(HERE/'process-ebd.py'),'--root',str(jobs),'status']
+        def result(*args):
+            r=subprocess.run(command+list(args),capture_output=True,text=True);self.assertEqual(r.returncode,0,r.stderr);return r.stdout
+        with (jobs/'PE'/'job.lock').open('a+') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            rows=[line.split() for line in result('--short').splitlines()]
+            self.assertEqual(rows,[['GEOGRAPHY','STATUS'],['BR','failed'],['PE','running'],['US-FL','completed']])
+            self.assertEqual([line.split() for line in result('US-FL','--short').splitlines()],[['GEOGRAPHY','STATUS'],['US-FL','completed']])
+            self.assertEqual(result('US-FL','--short'),result('--short','US-FL'))
+            self.assertEqual(json.loads(result('US-FL')),states['US-FL'])
+        self.assertIn(['PE','interrupted'],[line.split() for line in result('--short').splitlines()])
+        for scope,state in states.items():self.assertEqual(json.loads((jobs/scope/'state.json').read_text()),state)
+        empty=self.root/'empty-jobs';empty.mkdir()
+        r=subprocess.run([sys.executable,str(HERE/'process-ebd.py'),'--root',str(empty),'status','--short'],capture_output=True,text=True)
+        self.assertEqual(r.stdout.split(),['GEOGRAPHY','STATUS'])
+
     def test_resource_limit_diagnostics_distinguish_thresholds(self):
         config=dict(reserve_free_bytes=60,disk_bytes=20,seconds=24,memory_bytes=768)
         observed=dict(free_bytes=61,job_bytes=19,elapsed_seconds=23,rss_bytes=767)

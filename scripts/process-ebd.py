@@ -174,6 +174,7 @@ def main():
     q=sub.add_parser('recover',help='Validate/reuse an incomplete extraction, then run remaining stages');q.add_argument('scope');q.add_argument('--extract-dir',type=Path);q.add_argument('--check-only',action='store_true');q.add_argument('--hours',type=int);q.add_argument('--disk-gib',type=int)
     for cmd in ('status','stop'):
         q=sub.add_parser(cmd); q.add_argument('scope',nargs='?' if cmd=='status' else None)
+        if cmd=='status':q.add_argument('--short',action='store_true',help='Show only geography and top-level status in a compact table')
     q=sub.add_parser('_worker');q.add_argument('job',type=Path)
     q=sub.add_parser('_stage');q.add_argument('stage');q.add_argument('config',type=Path)
     args=parser.parse_args()
@@ -244,18 +245,26 @@ def main():
     if args.command=='status':
         if args.scope: data.validate_scope(args.scope,'US' if args.scope.startswith('L') else None)
         jobs=[root/args.scope] if args.scope else sorted(x for x in root.iterdir() if x.is_dir())
+        summaries=[]
         for job in jobs:
             info=state(job)
             if not info: continue
             if info.get('status')=='running':
                 handle=locked(job)
                 if handle: info['status']='interrupted';handle.close()
+            if args.short:
+                summaries.append((info.get('config',{}).get('scope',job.name),info.get('status','unknown')))
+                continue
             folder=info.get('stage_directory')
             if folder:
                 for filename in ('progress.json','manifest.json'):
                     try: info['progress']=json.loads((Path(folder)/filename).read_text());break
                     except (FileNotFoundError,json.JSONDecodeError): pass
             print(json.dumps(info,indent=2))
+        if args.short:
+            width=max([len('GEOGRAPHY')]+[len(scope) for scope,_ in summaries])
+            print(f"{'GEOGRAPHY':<{width}}  STATUS")
+            for scope,status in summaries:print(f'{scope:<{width}}  {status}')
         return 0
     if args.command=='recover':
         data.validate_scope(args.scope,'US' if args.scope.startswith('L') else None)

@@ -2,12 +2,16 @@
 
 Run these commands from `sites/colombia-bird-quiz`. Python 3.10+ and Node 22+ are required; the collector uses its separately installed browser environment. Data paths below are outside Git. Processing, conversion, assembly, validation, and preparation are local operations. Only the photo collector contacts Cornell. None of these commands deploys the app.
 
+For repeatable failure investigation and recovery, see the
+[EBD operations runbook](ebd-runbook.md).
+
 ## 1. Process a new geography
 
 ```sh
 scripts/process-ebd start CO
 scripts/process-ebd start US-NC
 scripts/process-ebd status
+scripts/process-ebd status --short
 scripts/process-ebd status CO
 scripts/process-ebd stop CO
 scripts/process-ebd start CO --resume
@@ -26,7 +30,9 @@ Each geography has independent state and stage folders. Resume verifies complete
 Run `scripts/process-ebd status BR` (or omit BR for all jobs in the selected root).
 For a custom root, put `--root PATH` before `status`. Status is a snapshot, not a
 live display, and does not run extraction or contact Cornell. It currently emits
-JSON, with no overall percentage or estimated completion time.
+JSON by default, with no overall percentage or estimated completion time. Use
+`status --short` for a geography/status table, or `status US-FL --short` for one
+geography. It omits phase/progress details; omit --short for investigation.
 
 There are three major stages, in order:
 

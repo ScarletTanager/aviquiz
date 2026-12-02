@@ -1386,3 +1386,13 @@ prefilter candidates are checked in SQLite, preserving exact reconciliation.
 After fixing a failed aggregation, `scripts/process-ebd start <GEO> --resume`
 reuses validated completed extraction and starts a new aggregate attempt. Keep
 failed evidence and disk/memory floors. See docs/ebd-geography-cli.md.
+
+## EBD job status and incident recovery
+
+Use `scripts/process-ebd status --short` for the compact geography/status table;
+use full status for stage, progress and diagnostic paths. The dedicated
+[EBD operations runbook](docs/ebd-runbook.md) provides copy/paste commands to
+preserve failure evidence, inspect exact limits/errors, compare source/reference
+taxonomy read-only, select recover versus resume, and validate the output bundle.
+It records the December 2 Florida export/name-update incident and its recovery.
+Do not infer a repeated resource issue merely because the same geography failed.
