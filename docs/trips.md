@@ -28,13 +28,52 @@ Implemented on `dev`; release/deployment remains a separate approval step.
 - Saving changes to a public trip updates its public page. New trips created from
   copies start private and count toward the copying account's limit.
 
-The trip catalog remains the existing supported prototype stops and seasonal
-windows in `dist/route-pilot.json`; this change does not expand that catalog to
-all geography-launcher locations. Photo-only trip quizzes retain their existing
-species selection and exclusion from saved accuracy statistics. The original
-Colombia `/quiz` itinerary is unchanged. Older self-contained `#trip=`/`#route=`
-links remain readable but cannot be revoked because their contents are in the URL.
+Trips have **no separate site catalog**. Choose a location in a native dialog that
+embeds `/explore?picker=trip`: the same cached World → continent → country →
+subregion → hotspot browser, coverage flags and mobile touch navigation. A place
+that can launch a quiz in `/explore` can be used as a trip stop. Navigable ancestors
+with no quiz data remain browseable but cannot themselves be selected as stops.
+New serving geography packages enable locations in both features automatically.
+
+Each stop stores its canonical geography ID, display name, ancestry trail and visit
+date in a version-2 itinerary. The server independently checks the location against
+the shared directory and replaces client labels/trails with canonical metadata.
+There are no per-trip-catalog date restrictions. Species use the same
+`/api/geography/quiz` query as `/explore`, for each stop's visit date. Shared client
+`dist/geography-data.mjs` also retains `/explore`'s explicit-404-only legacy fallback;
+storage or provider failures never become an empty/successful fallback.
+
+Whole-trip quizzes union species by ID in taxonomic order. Photos selected for the
+season of any included stop are eligible, with repeated photo IDs removed. A
+single-stop quiz uses just that stop's dates/species/photos. Preview requests run
+at most two at a time with a bounded eight-entry in-memory cache, discard stale
+responses, and expose an explicit retry after failure. Save remains available for
+a structurally valid itinerary even if its current quiz has no photos.
+
+Older browser trips and self-contained `#trip=`/`#route=` links convert v1 IDs using
+a build-generated compatibility map from the **shared** geography seed. That map
+is only a migration aid, not a selectable location list. Mapped stops use current
+shared data; an old stop without current quiz coverage must be replaced before a
+new server save. Explicit legacy study targets are retained. Old self-contained
+links remain readable but cannot be revoked because they contain their own data.
 Only new saved-trip links have server-controlled visibility/deletion.
+
+Photo-only trip quizzes retain their existing exclusion from saved accuracy
+statistics. The original Colombia `/quiz` itinerary is unchanged.
+
+## Mobile browser behavior
+
+The location dialog fills the available phone viewport with a visible close
+control. It reuses `/explore`'s touch lists, one-level-at-a-time navigation, search
+and back controls. Trip stop controls wrap, inputs fit the viewport, action buttons
+have at least 44-pixel touch targets, and the saved-trip table scrolls within its
+own container instead of widening the page. Public visitors get the same compact
+view and whole-trip/single-stop scope selector. Native confirmation dialogs are
+used for save, delete and visibility actions. No user-agent sniffing is required.
+
+Automated coverage uses Chromium at phone and desktop widths in English/Spanish.
+Physical iOS Safari/Chrome and Android verification remains a staging acceptance
+check; these tests do not claim to emulate every device browser.
 
 ## Storage and request contract
 
@@ -55,7 +94,7 @@ require same-origin JSON and reject cross-site requests. The browser includes
 `x-trip-owner` to reject delayed writes after an account switch. UUIDs are random
 v4 and are not substitutes for authorization. Missing/private/other-owner writes
 return the same 404, limiting information disclosure. Validation rejects unsupported
-places/dates, bad titles, versions, oversized bodies and unrecognized visibility.
+shared-directory places, invalid dates, bad titles, versions, oversized bodies and unrecognized visibility.
 
 Migration `0007_saved_trips` adds the same table on SQLite/D1 and PostgreSQL.
 `UNIQUE(owner_user_id, slot)` plus a slot constraint of 1–10 bounds storage across
@@ -129,6 +168,7 @@ From the repository root, with the project's Node 24 executable on PATH:
 ```sh
 node scripts/build-worker.mjs
 node test-trips-api.mjs --sqlite
+node test-trip-geography.mjs
 node scripts/test-local-postgres.mjs
 node test-i18n.mjs
 ```
@@ -144,4 +184,5 @@ PLAYWRIGHT_BROWSERS_PATH=/path/to/installed/playwright-browsers \
 Database tests exercise ownership including administrator denial, public guest
 reads, request/account guards, invalid documents, concurrent revisions/ten-trip
 quota, audit rollback, deletion and slot reuse on SQLite and PostgreSQL. Browser
-tests exercise English/Spanish guest and account workflows at mobile width.
+tests exercise English/Spanish guest and account workflows at mobile and desktop
+widths, including the shared picker and a hotspot outside the old site list.

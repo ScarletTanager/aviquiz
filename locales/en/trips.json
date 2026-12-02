@@ -46,5 +46,12 @@
   "back": "Back to your trips",
   "accountChanged": "The signed-in account changed. Your unsaved draft was retained as a new trip. Reopen a saved trip before editing it.",
   "retry": "Reload saved trips",
-  "accountUnknown": "Account status could not be checked. Retry before saving; guest quizzes remain available."
+  "accountUnknown": "Account status could not be checked. Retry before saving; guest quizzes remain available.",
+  "useLocation": "Use this location",
+  "chooseLocation": "Choose a location",
+  "locationHelp": "Choose any supported country, subregion or hotspot from the same browser used in Take a quiz.",
+  "sharedCoverage": "Species and seasonal photos use the same data as Take a quiz, evaluated for each stop’s visit date. Whole-trip quizzes combine the stops without repeating species.",
+  "loadingSpecies": "Loading species for your trip…",
+  "retrySpecies": "Retry trip species",
+  "legacyExtras": "Additional targets from this older trip are retained."
 }

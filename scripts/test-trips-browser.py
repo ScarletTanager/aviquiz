@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parent.parent
 node=os.environ.get('AVIQUIZ_NODE','node')
 with tempfile.TemporaryFile(mode='w+') as log:
-    process=subprocess.Popen([node,str(ROOT/'scripts/session-browser-fixture.mjs')],cwd=ROOT,stdout=log,stderr=log,text=True)
+    process=subprocess.Popen([node,str(ROOT/'scripts/session-browser-fixture.mjs'),'--trips'],cwd=ROOT,stdout=log,stderr=log,text=True)
     try:
         deadline=time.monotonic()+20
         while True:
@@ -21,7 +21,7 @@ with tempfile.TemporaryFile(mode='w+') as log:
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True)
             for language in ['en','es-CO']:
-                context=browser.new_context(ignore_https_errors=True,viewport={'width':390,'height':844})
+                context=browser.new_context(ignore_https_errors=True,is_mobile=language=='en',has_touch=language=='en',viewport={'width':390 if language=='en' else 1280,'height':844})
                 context.add_cookies([dict(name='aviquiz-language',value=language,url=site)])
                 context.add_init_script("if(location.origin==="+json.dumps(site)+"){localStorage.setItem('aviquiz:site-consent:v2',JSON.stringify({version:2,statistics:'decline',analytics:'decline'}))}")
                 fail_write=[False]
@@ -44,10 +44,21 @@ with tempfile.TemporaryFile(mode='w+') as log:
                 page.goto(site+'/trips',wait_until='domcontentloaded')
                 page.locator('#trip-library').wait_for(state='visible')
                 assert page.locator('#trip-delete').is_hidden()
+                def choose_stop(index,path,date='2026-09-20'):
+                    page.locator('#route-stops input[type=date]').nth(index).fill(date)
+                    page.locator('.trip-choose-location').nth(index).click()
+                    picker=page.frame_locator('#trip-location-frame')
+                    for depth,place in enumerate(path):
+                        if page.viewport_size['width']<=760:
+                            picker.locator('.location-choice[data-location-id="'+place+'"]').click()
+                        else:picker.locator('#geo-list-'+str(depth)).select_option(place)
+                    assert picker.locator('body').evaluate('(e)=>e.scrollWidth<=innerWidth'), 'Picker must not overflow its viewport'
+                    if page.viewport_size['width']<=760:assert picker.locator('.location-choice:visible').first.bounding_box()['height']>=44
+                    picker.locator('#geo-use-location:enabled').click()
+                    page.locator('#trip-location-dialog').wait_for(state='hidden')
                 page.locator('#route-title').fill('Guest trip')
                 page.locator('#route-add-stop').click()
-                page.locator('#route-stops select').select_option('chatham')
-                page.locator('#route-stops input[type=date]').fill('2026-09-25')
+                choose_stop(0,['continent:North America','US','US-NC','US-NC-037','L651593'])
                 page.locator('#trip-save:enabled').wait_for();page.locator('#trip-save').click()
                 page.wait_for_function("localStorage.getItem('aviquiz.saved-trip.v1')!==null")
                 assert dialogs and ('browser' in dialogs[-1] if language=='en' else 'navegador' in dialogs[-1])
@@ -59,12 +70,15 @@ with tempfile.TemporaryFile(mode='w+') as log:
                 page.reload(wait_until='domcontentloaded');page.locator('#trip-library').wait_for(state='visible')
                 assert page.locator('#route-title').input_value()=='Guest replacement'
                 assert page.locator('#route-share').is_disabled()
-                control('/__fixture/person?id=a');page.locator('#navigation-toggle').click();page.locator('#account-action').click()
+                control('/__fixture/person?id=a')
+                if page.locator('#navigation-toggle').is_visible():page.locator('#navigation-toggle').click()
+                page.locator('#account-action').click()
                 page.wait_for_function("document.querySelector('#account-status').textContent.includes('a@example.org')")
                 page.goto(site+'/trips',wait_until='domcontentloaded');page.locator('#trip-library').wait_for(state='visible')
                 page.locator('#trip-new').click();page.locator('#route-title').fill('Account trip '+language)
-                page.locator('#route-add-stop').click();page.locator('#route-stops select').select_option('chatham');page.locator('#route-stops input[type=date]').fill('2026-09-25')
-                page.locator('#route-add-stop').click();page.locator('#route-stops select').nth(1).select_option('jordan-dam');page.locator('#route-stops input[type=date]').nth(1).fill('2026-09-26')
+                page.locator('#route-add-stop').click();choose_stop(0,['continent:North America','US','US-NC','US-NC-037','L651593'])
+                page.locator('#route-add-stop').click();assert page.locator('#route-stops input[type=date]').nth(1).input_value()=='2026-09-21'
+                choose_stop(1,['continent:South America','CO'])
                 page.locator('#trip-save:enabled').wait_for();page.locator('#trip-save').click()
                 page.locator('#trip-library-list button',has_text='Account trip '+language).wait_for()
                 assert page.locator('#trip-quiz-scope option').count()==3
@@ -99,7 +113,7 @@ with tempfile.TemporaryFile(mode='w+') as log:
                 assert not errors,errors
                 stranger.close();context.close()
             browser.close()
-        print('Passed English/Spanish trips DOM flows: guest save/overwrite/reload, account save/public links, stop and full-trip quizzes, privacy revocation, deletion and mobile width. No screenshots or live identity calls.')
+        print('Passed English/Spanish trips DOM flows: guest save/overwrite/reload, account save/public links, stop and full-trip quizzes, privacy revocation, deletion and mobile and desktop widths, shared non-pilot hotspot selection. No screenshots or live identity calls.')
     finally:
         process.terminate()
         try:process.wait(timeout=10)

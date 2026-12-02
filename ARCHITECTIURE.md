@@ -11,7 +11,9 @@ public UUID links support guest viewing and whole-trip/single-stop practice.
 Unique owner/slot constraints, revision guards and transactional append-only audits
 protect quota, concurrent edits and ownership. No collaborator or administrator
 editing override is exposed. This is separate from the older staged membership
-schema. See [docs/trips.md](docs/trips.md) for scope, request contract and operations.
+schema. Trips embed the existing `/explore` browser, save canonical geography IDs
+and query the shared seasonal species/photo service for each visit date; no separate
+trip site catalog is maintained. See [docs/trips.md](docs/trips.md) for scope, request contract and operations.
 
 ```mermaid
 flowchart LR
@@ -24,8 +26,9 @@ flowchart LR
   DB --> Audit[Append-only action audit]
   Editor --> Engine[Existing photo-quiz engine]
   Visitor --> Engine
-  Catalog[Existing supported-stop catalog] --> Editor
-  Catalog --> API
+  Directory[Shared /explore geography directory] --> Editor
+  Directory --> API
+  Seasonal[Shared seasonal quiz queries] --> Engine
 ```
 
 ## System context

@@ -31,3 +31,7 @@
  .geography-page .family-help-button{margin-top:0!important}.geo-help-details{gap:8px}.geo-help-heading{gap:10px}
  #geo-start-quiz{width:100%}.geography-page .calendar-parts select{padding-left:8px;padding-right:8px}
 }
+/* Reuse this exact browser as the trip picker, including compact touch navigation. */
+.trip-location-picker .site-header,.trip-location-picker #account-status,.trip-location-picker .release-footer,.trip-location-picker .geography-page>h1,.trip-location-picker .geography-page>.eyebrow,.trip-location-picker .geography-page>.lede,.trip-location-picker #account-trip-options,.trip-location-picker .geography-page>section:first-of-type,.trip-location-picker #geo-configuration{display:none!important}
+.trip-location-picker .geography-page{padding:8px;max-width:100%;margin:0}
+.trip-use-location{position:sticky;top:0;z-index:2;min-height:44px;margin:8px 0}

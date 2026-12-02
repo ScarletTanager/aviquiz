@@ -421,3 +421,15 @@ Acceptance should include:
 Implement on `dev`, update appropriate unit/integration checks, and commit/push
 before a separately authorized staging deployment. Test with real phone users in
 staging before production promotion.
+
+## Trips: shared location browser and editor (December 2, 2026; dev)
+
+Trips use `/explore` inside a native responsive dialog, reusing its touch location
+lists, compact drilldown/search/back behavior and current coverage. The dialog
+fills phone viewports and keeps its close control outside the scrolling frame.
+Stop controls wrap, inputs stay within their container, action buttons use minimum
+44px targets, and saved-trip tables scroll internally. Public trip scope and quiz
+controls remain usable without login. English/Spanish Chromium tests cover phone
+and desktop widths, saves, edits, cancellations, public/private views and a hotspot
+absent from the old prototype catalog. Verify real iOS Safari/Chrome and Android
+on staging before promotion. No native app or non-typing answer mode was added.

@@ -1,20 +1,18 @@
 import {tripMessage as tr} from './trip-messages.mjs';
 import {accountFetch} from './auth-session.mjs';
 import {t,locale} from './i18n.mjs';
-import {CURATED_TARGETS,DEFAULT_ROUTE,MAX_ROUTE_STOPS,decodeRoute,nextVisitDate,routeCandidates,validateRoute} from './routes.mjs';
+import {EMPTY_TRIP,MAX_TRIP_STOPS,validateTrip,decodeTrip,tripDateWindow,mergeTripSpecies} from './trip-core.mjs';
+import {geographyQuiz} from './geography-data.mjs';
+import {nextVisitDate,routePhotoBirds} from './routes.mjs';
 
 export async function createRouteEditor({birds,startQuiz}){
   const $=id=>document.getElementById(id);
-  const response=await fetch('/route-pilot.json');
-  if(!response.ok)throw Error(t("route-ui:pilot_data_is_unavailable_try_reloading_this_page_795feb8f"));
-  const catalog=await response.json();
   const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
-  const placeById=new Map(catalog.places.map(p=>[p.id,p]));
-  let draft=structuredClone(DEFAULT_ROUTE), viewing=null, linkHash='', rows=[], problem='';
+  let draft=structuredClone(EMPTY_TRIP), viewing=null, linkHash='', rows=[], problem='';
   const storageKey='aviquiz.saved-trip.v1'; // gitleaks:allow -- Public browser storage key, not a credential.
   let account=null,known=false,savedTrips=[],editing=null,busy=false,sequence=0,opened='',actionError='',identityEpoch=0;
   const selected=new Set();
-  function guestTrip(){try{const raw=localStorage.getItem(storageKey);return raw?validateRoute(JSON.parse(raw),catalog):null;}catch{throw Error(tr('storageError'));}}
+  function guestTrip(){try{const raw=localStorage.getItem(storageKey);return raw?validateTrip(JSON.parse(raw)):null;}catch{throw Error(tr('storageError'));}}
   async function request(path,options={}){
     const epoch=identityEpoch;
     const headers={'content-type':'application/json',...(account?{'x-trip-owner':account.userId}:{}),...options.headers};
@@ -33,7 +31,7 @@ export async function createRouteEditor({birds,startQuiz}){
     if(!known){host.append(make('p',tr('accountUnknown')));return;}
     if(!account){
       const trip=guestTrip();if(!trip){host.append(make('p',tr('empty')));return;}
-      host.append(make('h3',trip.title));const stops=make('ol');for(const stop of trip.stops)stops.append(make('li',`${placeById.get(stop.place).name} · ${stop.date}`));host.append(stops);
+      host.append(make('h3',trip.title));const stops=make('ol');for(const stop of trip.stops)stops.append(make('li',`${stop.name||stop.place} · ${stop.date}`));host.append(stops);
       host.append(button(tr('openGuest'),()=>{draft=structuredClone(trip);viewing=null;editing=null;linkHash='';opened='';history.replaceState(null,'','/trips');markChanged();render();}),button(tr('deleteGuest'),()=>run(async()=>{if(!confirm(tr('deleteConfirm')))return;localStorage.removeItem(storageKey);library();$('trip-library-status').textContent=tr('deleted');})));
       return;
     }
@@ -42,7 +40,7 @@ export async function createRouteEditor({birds,startQuiz}){
     for(const key of ['select','name','status','updated']){const th=make('th',key==='select'?'':tr(key));th.scope='col';hr.append(th);}head.append(hr);table.append(head);const body=make('tbody');
     for(const saved of savedTrips){
       const row=make('tr'),check=make('input');check.type='checkbox';check.checked=selected.has(saved.id);check.disabled=busy;check.setAttribute('aria-label',tr('select',{name:saved.trip.title}));
-      check.addEventListener('change',()=>{if(check.checked)selected.add(saved.id);else selected.delete(saved.id);$('trip-delete').disabled=$('trip-publish').disabled=busy||!selected.size;});const cell=make('td');cell.append(check);const title=make('td');
+      check.addEventListener('change',()=>{if(check.checked)selected.add(saved.id);else selected.delete(saved.id);$('trip-delete').disabled=$('trip-publish').disabled=busy||!selected.size;});const cell=make('td'),selectLabel=make('label');selectLabel.className='trip-select-control';selectLabel.append(check);cell.append(selectLabel);const title=make('td');
       title.append(button(saved.trip.title,()=>{if(busy)return;editing=saved;draft=structuredClone(saved.trip);viewing=null;opened='';linkHash='';history.replaceState(null,'','/trips');problem='';render();}));
       row.append(cell,title,make('td',tr(saved.visibility)),make('td',new Date(saved.updatedAt).toLocaleString(locale)));body.append(row);
     }
@@ -54,7 +52,7 @@ export async function createRouteEditor({birds,startQuiz}){
     const next=await request('/api/account');if(ticket!==sequence)return;
     if(!['user','guest'].includes(next.kind))throw Error(tr('accountUnknown'));
     account=next.kind==='user'?next:null;
-    let trips=[];if(account)trips=(await request('/api/trips')).trips;if(ticket!==sequence)return;
+    let trips=[];if(account)trips=(await request('/api/trips')).trips.map(saved=>({...saved,trip:validateTrip(saved.trip)}));if(ticket!==sequence)return;
     if(prior!==account?.userId){editing=null;selected.clear();if(prior)$('trip-library-status').textContent=tr('accountChanged');}
     savedTrips=trips;showLinks(trips.filter(x=>x.visibility==='public'));selected.forEach(id=>{if(!trips.some(x=>x.id===id))selected.delete(id);});known=true;library();refresh();
   }
@@ -65,7 +63,7 @@ export async function createRouteEditor({birds,startQuiz}){
   }
   async function save(visibility){
     if(!known)throw Error(tr('accountUnknown'));
-    const trip=validateRoute(draft,catalog);
+    const trip=validateTrip(draft);
     if(!account){
       if(visibility==='public')throw Error(tr('signIn'));
       if(!confirm(tr('saveGuestConfirm')))return;
@@ -83,13 +81,13 @@ export async function createRouteEditor({birds,startQuiz}){
     if(saved.visibility==='public'){$('route-link-value').value=new URL('/trips#saved='+saved.id,location.origin).href;$('route-link').hidden=false;}
   }
   $('trip-save').addEventListener('click',()=>run(()=>save()));
-  $('trip-private').addEventListener('click',()=>run(async()=>{if(!editing||!confirm(tr('privateConfirm')))return;const {saved}=await request('/api/trips/'+editing.id,{method:'PUT',body:JSON.stringify({trip:validateRoute(draft,catalog),revision:editing.revision,visibility:'private'})});editing=saved;markChanged();await loadLibrary();}));
+  $('trip-private').addEventListener('click',()=>run(async()=>{if(!editing||!confirm(tr('privateConfirm')))return;const {saved}=await request('/api/trips/'+editing.id,{method:'PUT',body:JSON.stringify({trip:validateTrip(draft),revision:editing.revision,visibility:'private'})});editing=saved;markChanged();await loadLibrary();}));
   $('trip-retry').addEventListener('click',()=>run(loadLibrary));
-  $('trip-new').addEventListener('click',()=>{if(busy)return;draft=structuredClone(DEFAULT_ROUTE);viewing=null;editing=null;opened='';linkHash='';history.replaceState(null,'','/trips');problem='';markChanged();render();});
+  $('trip-new').addEventListener('click',()=>{if(busy)return;draft=structuredClone(EMPTY_TRIP);viewing=null;editing=null;opened='';linkHash='';history.replaceState(null,'','/trips');problem='';markChanged();render();});
   $('trip-back').addEventListener('click',()=>{history.pushState(null,'','/trips');open('');});
   $('trip-delete').addEventListener('click',()=>run(async()=>{
     if(!selected.size||!confirm(tr('deleteConfirm')))return;
-    try{for(const saved of savedTrips.filter(x=>selected.has(x.id))){await request('/api/trips/'+saved.id,{method:'DELETE',body:JSON.stringify({revision:saved.revision})});if(editing?.id===saved.id){editing=null;draft=structuredClone(DEFAULT_ROUTE);render();}}}finally{await loadLibrary();}
+    try{for(const saved of savedTrips.filter(x=>selected.has(x.id))){await request('/api/trips/'+saved.id,{method:'DELETE',body:JSON.stringify({revision:saved.revision})});if(editing?.id===saved.id){editing=null;draft=structuredClone(EMPTY_TRIP);render();}}}finally{await loadLibrary();}
     $('trip-library-status').textContent=tr('deleted');showLinks([]);
   }));
   $('trip-publish').addEventListener('click',()=>run(async()=>{
@@ -103,106 +101,89 @@ export async function createRouteEditor({birds,startQuiz}){
 
   const current=()=>viewing||draft;
   const markChanged=()=>{actionError='';$('route-link').hidden=true;$('route-copy-status').textContent='';};
-  function coverageNote(place){
-    const c=place.coverage;
-    if(!c)return '';
-    if(place.source==='trip-checklists')return t("route-ui:trip_report_only_no_seasonal_reporting_rate_842e62b3", {v0:(c.checklists),v1:(t("common:checklistNoun",{count:c.checklists}))});
-    const outings=t("common:eligibleOutings",{count:c.outings});
-    const month=new Intl.DateTimeFormat(locale,{month:'long',timeZone:'UTC'}).format(new Date(`2000-${place.start}T00:00:00Z`));
-    const seasons=t("common:sampledMonths",{count:c.seasons,month});
-    return t("route-ui:across_b60b7a03", {v0:(outings),v1:(seasons),v2:(c.seasons===1?t("route-ui:include_species_reported_in_only_one_season_to_use_this_683042a0"):'')});
+  let previewKey='',previewToken=0,previewTimer,previewLoading=false,previewError='',pickerIndex=null;
+  const cache=new Map();
+  const dialog=$('trip-location-dialog'),frame=$('trip-location-frame');
+  $('trip-location-close').addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('close',()=>{frame.removeAttribute('src');pickerIndex=null;});
+  window.addEventListener('message',event=>{
+    if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.type!=='aviquiz-trip-location'||pickerIndex===null||!dialog.open)return;
+    const selected=event.data.location,stop=draft.stops[pickerIndex];if(!stop)return;
+    // The same-origin picker supplies canonical shared metadata. Server saves
+    // independently resolve it again; browser messages never authorize writes.
+    if(typeof selected?.place!=='string'||typeof selected.name!=='string'||!Array.isArray(selected.trail))return;
+    Object.assign(stop,{place:selected.place,name:selected.name,trail:selected.trail});dialog.close();markChanged();render();
+  });
+  function chooseLocation(index){
+    pickerIndex=index;const stop=draft.stops[index],range=stop.date?tripDateWindow(stop.date):tripDateWindow(new Date().toISOString().slice(0,10));
+    const query=new URLSearchParams({picker:'trip',geo:stop.place||'world',from:range.start,to:range.end,trail:(stop.trail||[]).join(',')});
+    frame.src='/explore?'+query;dialog.showModal();
   }
   function button(label,action){const b=make('button',label);b.type='button';b.className='text-button';b.addEventListener('click',action);return b;}
+  async function collectPreview(trip,token){
+    const results=new Array(trip.stops.length);let next=0;
+    await Promise.all(Array.from({length:Math.min(2,trip.stops.length)},async()=>{
+      while(next<trip.stops.length){const index=next++,stop=trip.stops[index],range=tripDateWindow(stop.date),key=JSON.stringify([stop.place,range,trip.single]);
+        let result=cache.get(key);
+        if(!result){result=await geographyQuiz({place:stop.place,name:stop.name,start:range.start,end:range.end,single:trip.single});if(token!==previewToken)return;if(cache.size>=8)cache.delete(cache.keys().next().value);cache.set(key,result);}
+        results[index]={stop,result};
+      }
+    }));
+    if(token!==previewToken)return;
+    rows=mergeTripSpecies(results);
+    // Preserve explicit study targets in older links; no separate site catalog.
+    const extras=new Set(trip.extras.map(x=>x.toLowerCase())),known=new Set(rows.map(r=>r.bird?.id));
+    for(const bird of routePhotoBirds(birds))if(extras.has(bird.scientificName?.toLowerCase())&&!known.has(bird.id)){rows.push({key:bird.id,name:bird.name,bird,evidence:[tr('legacyExtras')],rank:Infinity});known.add(bird.id);}
+    previewLoading=false;refresh();
+  }
   function refresh(){
     $('route-editor').inert=busy;$('route-content').setAttribute('aria-busy',String(busy));$('trip-quiz-scope').disabled=busy;
-    $('route-error').textContent=problem||actionError;
-    rows=[];
-    const {title,stops}=current();
-    const missing=!title.trim()||!stops.length?t("route-ui:enter_a_trip_name_and_add_at_least_one_stop_2a5b6e53"):
-      stops.some(s=>!s.place||!s.date)?t("route-ui:choose_a_place_and_visit_date_for_each_stop_3b5ca77c"):'';
-    let ready=false;
-    if(!problem&&!missing)try{const scope=$('trip-quiz-scope').value;const trip=scope===''?current():{...current(),stops:[current().stops[Number(scope)]],extras:[]};rows=routeCandidates(trip,catalog,birds);ready=true;}catch(e){$('route-error').textContent=e.message;}
+    let trip,ready=false,missing='';
+    try{trip=validateTrip(current());ready=true;}catch{missing=t('route-ui:enter_a_trip_name_and_add_at_least_one_stop_2a5b6e53');}
+    const scope=$('trip-quiz-scope').value;
+    if(trip&&scope!=='')trip={...trip,stops:[trip.stops[Number(scope)]],extras:[]};
+    const key=ready?JSON.stringify(trip):'';
+    if(key!==previewKey){previewKey=key;rows=[];previewError='';clearTimeout(previewTimer);const token=++previewToken;previewLoading=ready;
+      if(ready)previewTimer=setTimeout(()=>collectPreview(trip,token).catch(error=>{if(token!==previewToken)return;previewLoading=false;previewError=error.publicMessage||error.messageKey?error.message:t('common:requestRetry');refresh();}),150);
+    }
+    $('route-error').textContent=problem||actionError||previewError;
     const playable=rows.filter(r=>r.bird).length;
-    $('route-preview-status').textContent=missing||t("route-ui:species_in_this_list_with_macaulay_photos_in_aviquiz_d774dee7", {v0:(rows.length),v1:(playable)});
-    $('route-start').disabled=!ready||!playable||busy;
-    // A valid itinerary remains shareable even if its current quiz filters yield no birds.
+    $('route-preview-status').textContent=missing||(previewLoading?tr('loadingSpecies'):t('route-ui:species_in_this_list_with_macaulay_photos_in_aviquiz_d774dee7',{v0:rows.length,v1:playable}));
+    $('route-start').disabled=!ready||!playable||busy||previewLoading||Boolean(previewError);
     $('route-share').disabled=!ready||!known||!account||busy;
     $('trip-save').disabled=!ready||!known||busy;
     $('trip-private').hidden=!account||editing?.visibility!=='public'||Boolean(viewing);$('trip-private').disabled=busy;
-    $('route-questions').max=String(playable||1);
-    if(playable&&Number($('route-questions').value)>playable)$('route-questions').value=String(playable);
+    $('route-questions').max=String(playable||1);if(playable&&Number($('route-questions').value)>playable)$('route-questions').value=String(playable);
+    $('trip-species-retry').hidden=!previewError;
     const fragment=document.createDocumentFragment();
-    for(const row of rows){
-      const tr=make('tr');const label=make('td');label.append(make('strong',row.name),make('span',row.key));label.lastChild.className='species-scientific';
-      const evidence=row.evidence.map(e=>`${placeById.get(e.place).name}: ${e.totalChecklists===undefined?t("route-ui:seasons_4b5768ed", {v0:(e.seasons),v1:(e.sampled)}):t("route-ui:trip_checklists_c15e180c", {v0:(e.checklists),v1:(e.totalChecklists)})}`);
-      if(row.curated)evidence.push(t("route-ui:curated_practice_target_436ce30b"));
-      tr.append(label,make('td',evidence.join(' · ')),make('td',row.bird?t("route-ui:photo_ready_c0c59a7e"):t("route-ui:no_photo_yet_30eb89b3")));fragment.append(tr);
-    }
+    for(const row of rows){const tr=make('tr'),label=make('td',row.name);if(row.bird){const scientific=make('span',row.bird.scientificName);scientific.className='species-scientific';label.append(scientific);}tr.append(label,make('td',row.evidence.join(' · ')),make('td',row.bird?t('route-ui:photo_ready_c0c59a7e'):t('route-ui:no_photo_yet_30eb89b3')));fragment.append(tr);}
     $('route-preview-rows').replaceChildren(fragment);
   }
-  function render(focusIndex=-1,focusField){
-    const scope=$('trip-quiz-scope'),prior=scope.value;scope.replaceChildren();const all=make('option',tr('entire'));all.value='';scope.append(all);current().stops.forEach((stop,index)=>{if(!placeById.has(stop.place))return;const option=make('option',tr('stop',{number:index+1,name:placeById.get(stop.place).name}));option.value=String(index);scope.append(option);});scope.value=[...scope.options].some(o=>o.value===prior)?prior:'';
-    $('route-editor').hidden=Boolean(viewing);
-    $('route-shared').hidden=!viewing;
-    $('route-shared-title').textContent=viewing?.title||'';
-    const hasTripStop=viewing?.stops.some(s=>placeById.get(s.place).source==='trip-checklists');
-    $('route-shared-tier').textContent=(viewing?.single?t("route-ui:includes_species_reported_in_only_one_season_which_may_7e7bb79b"):t("route-ui:recurring_species_plus_any_curated_targets_8f0c7dce"))+(hasTripStop?t("route-ui:also_includes_birds_from_the_trip_checklists_at_stops_w_86987b94"):'');
-    const stops=$('route-shared-stops');stops.replaceChildren();
-    if(viewing)for(const stop of viewing.stops){
-      const place=placeById.get(stop.place);
-      const item=make('li',`${place.name} · ${stop.date}`);
-      const note=coverageNote(place);
-      if(note){const p=make('p',note);p.className='field-help';item.append(p);}
-      stops.append(item);
-    }
+  $('trip-species-retry').addEventListener('click',()=>{cache.clear();previewKey='';refresh();});
+  function render(){
+    const scope=$('trip-quiz-scope'),prior=scope.value;scope.replaceChildren();const all=make('option',tr('entire'));all.value='';scope.append(all);
+    current().stops.forEach((stop,index)=>{const option=make('option',tr('stop',{number:index+1,name:stop.name||stop.place}));option.value=String(index);scope.append(option);});scope.value=[...scope.options].some(o=>o.value===prior)?prior:'';
+    $('route-editor').hidden=Boolean(viewing);$('route-shared').hidden=!viewing;$('route-shared-title').textContent=viewing?.title||'';$('route-shared-tier').textContent=tr('sharedCoverage');
+    const shared=$('route-shared-stops');shared.replaceChildren();if(viewing)for(const stop of viewing.stops)shared.append(make('li',`${stop.name||stop.place} · ${stop.date}`));
     $('route-title').value=draft.title;$('route-single').checked=draft.single;
-    const stopList=$('route-stops');stopList.replaceChildren();
+    const list=$('route-stops');list.replaceChildren();
     draft.stops.forEach((stop,index)=>{
-      const fieldset=make('fieldset');fieldset.className='route-stop';fieldset.append(make('legend',t("route-ui:stop_1ac066d7", {v0:(index+1)})));
-      const placeLabel=make('label',t("route-ui:place_e9463dcc")),select=make('select');
-      const placeholder=make('option',t("route-ui:choose_a_place_69f5ed2f"));placeholder.value='';placeholder.disabled=true;select.append(placeholder);
-      for(const place of catalog.places){const option=make('option',place.name);option.value=place.id;select.append(option);}
-      select.value=stop.place;placeLabel.append(select);fieldset.append(placeLabel);
-      const dateLabel=make('label',t("route-ui:visit_date_a00dd80c")),input=make('input');input.type='date';input.value=stop.date;dateLabel.append(input);fieldset.append(dateLabel);
-      const place=placeById.get(stop.place);
-      if(place){
-        const windowNote=make('p',t("route-ui:study_window_to_each_year_062f4294", {v0:(place.start),v1:(place.end)}));windowNote.className='field-help';fieldset.append(windowNote);
-        const note=coverageNote(place);
-        if(note){const p=make('p',note);p.className='field-help';fieldset.append(p);}
-      }
-      select.addEventListener('change',()=>{
-        stop.place=select.value;
-        const {start,end}=placeById.get(stop.place);
-        if(stop.date&&(stop.date.slice(5)<start||stop.date.slice(5)>end))stop.date=`${stop.date.slice(0,4)}-${start}`;
-        markChanged();render(index,'date');
-      });
+      const fieldset=make('fieldset');fieldset.className='route-stop';fieldset.append(make('legend',t('route-ui:stop_1ac066d7',{v0:index+1})));
+      const choose=button(stop.name||tr('chooseLocation'),()=>chooseLocation(index));choose.className='trip-choose-location secondary-button';fieldset.append(choose);
+      const help=make('p',tr('locationHelp'));help.className='field-help';fieldset.append(help);
+      const label=make('label',t('route-ui:visit_date_a00dd80c')),input=make('input');input.type='date';input.value=stop.date;label.append(input);fieldset.append(label);
       input.addEventListener('change',()=>{stop.date=input.value;markChanged();refresh();});
       const actions=make('div');actions.className='route-actions';
-      if(index>0)actions.append(button(t("route-ui:move_up_c66feb5e"),()=>{[draft.stops[index-1],draft.stops[index]]=[stop,draft.stops[index-1]];markChanged();render();}));
-      actions.append(button(t("route-ui:remove_stop_1aebc4a1"),()=>{draft.stops.splice(index,1);markChanged();render();}));
-      fieldset.append(actions);stopList.append(fieldset);
-      if(index===focusIndex)(focusField==='date'?input:select).focus();
+      if(index>0)actions.append(button(t('route-ui:move_up_c66feb5e'),()=>{[draft.stops[index-1],draft.stops[index]]=[stop,draft.stops[index-1]];markChanged();render();}));
+      actions.append(button(t('route-ui:remove_stop_1aebc4a1'),()=>{draft.stops.splice(index,1);markChanged();render();}));fieldset.append(actions);list.append(fieldset);
     });
-    $('route-add-stop').disabled=draft.stops.length>=MAX_ROUTE_STOPS;
-    const extras=$('route-extras');extras.replaceChildren();
-    for(const [key,name] of CURATED_TARGETS){
-      const label=make('label');const input=make('input');input.type='checkbox';input.checked=draft.extras.includes(key);
-      input.addEventListener('change',()=>{draft.extras=input.checked?[...draft.extras,key]:draft.extras.filter(x=>x!==key);markChanged();refresh();});
-      label.append(input,make('span',name));extras.append(label);
-    }
-    refresh();
+    $('route-add-stop').disabled=draft.stops.length>=MAX_TRIP_STOPS;refresh();
   }
   $('route-title').addEventListener('input',e=>{draft.title=e.target.value;markChanged();refresh();});
   $('route-single').addEventListener('change',e=>{draft.single=e.target.checked;markChanged();refresh();});
   $('route-add-stop').addEventListener('click',()=>{
-    if(draft.stops.length>=MAX_ROUTE_STOPS)return;
-    const previous=draft.stops.at(-1),date=nextVisitDate(previous?.date),md=date.slice(5);
-    const fits=p=>md>=p.start&&md<=p.end;
-    const unused=p=>!draft.stops.some(s=>s.place===p.id);
-    const previousPlace=placeById.get(previous?.place);
-    const sameGroup=p=>previousPlace?.group&&p.group===previousPlace.group;
-    const place=previousPlace&&(catalog.places.find(p=>fits(p)&&unused(p)&&sameGroup(p))||catalog.places.find(p=>fits(p)&&unused(p))||catalog.places.find(fits)||previousPlace);
-    draft.stops.push({place:place?.id||'',date});markChanged();render(draft.stops.length-1,'place');
+    if(draft.stops.length>=MAX_TRIP_STOPS)return;
+    draft.stops.push({place:'',name:'',trail:[],date:nextVisitDate(draft.stops.at(-1)?.date)});markChanged();render();$('route-stops').lastElementChild?.querySelector('button')?.focus();
   });
   $('route-copy-edit').addEventListener('click',()=>{
     editing=null;draft=structuredClone(viewing);viewing=null;linkHash='';opened='';history.pushState(null,'','/trips');markChanged();render();$('route-title').focus();
@@ -214,21 +195,21 @@ export async function createRouteEditor({birds,startQuiz}){
   });
   $('route-quiz-form').addEventListener('submit',event=>{
     event.preventDefault();const pool=rows.filter(r=>r.bird).map(r=>r.bird),count=Number($('route-questions').value);
-    if(!problem&&pool.length&&Number.isInteger(count)&&count>0&&count<=pool.length)startQuiz({title:validateRoute(current(),catalog).title+($('trip-quiz-scope').value===''?'':' · '+placeById.get(current().stops[Number($('trip-quiz-scope').value)].place).name),pool,count,hash:linkHash});
+    if(!problem&&pool.length&&Number.isInteger(count)&&count>0&&count<=pool.length)startQuiz({title:validateTrip(current()).title+($('trip-quiz-scope').value===''?'':' · '+current().stops[Number($('trip-quiz-scope').value)].name),pool,count,hash:linkHash});
   });
   async function open(hash){
     if(opened===hash&&known){await loadLibrary();return;}opened=hash;
     await loadLibrary();
     if(hash.startsWith('#saved=')){
       const id=hash.slice(7);const {saved,owner}=await request('/api/trips/'+encodeURIComponent(id));
-      editing=owner?saved:null;draft=owner?structuredClone(saved.trip):draft;viewing=owner?null:saved.trip;linkHash=hash;problem='';render();return;
+      editing=owner?saved:null;draft=owner?validateTrip(saved.trip):draft;viewing=owner?null:validateTrip(saved.trip);linkHash=hash;problem='';render();return;
     }
     viewing=null;linkHash='';problem='';markChanged();
-    if(hash)try{viewing=decodeRoute(hash,catalog);linkHash=hash;}catch{problem=t("route-ui:this_trip_link_is_invalid_or_uses_an_unsupported_place_95827417");}
+    if(hash)try{viewing=decodeTrip(hash);linkHash=hash;}catch{problem=t("route-ui:this_trip_link_is_invalid_or_uses_an_unsupported_place_95827417");}
     if(problem){const warning=problem;problem='';render();$('route-error').textContent=warning;return;}
     if(!hash&&!account){const saved=guestTrip();if(saved)draft=structuredClone(saved);}
     render();
   }
   $('route-loading').hidden=true;$('route-content').hidden=false;
-  return {open:async hash=>{try{await open(hash);}catch(error){opened=null;viewing=null;editing=null;draft=structuredClone(DEFAULT_ROUTE);render();$('route-start').disabled=true;$('route-error').textContent=error.message;}}};
+  return {open:async hash=>{try{await open(hash);}catch(error){opened=null;viewing=null;editing=null;draft=structuredClone(EMPTY_TRIP);render();$('route-start').disabled=true;$('route-error').textContent=error.message;}}};
 }

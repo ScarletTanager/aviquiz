@@ -1322,3 +1322,12 @@ journal through the normal publisher. No new secret or AWS action is needed.
 Back up user-created trips as application data; retain the additive table on a
 code-only rollback. See [docs/trips.md](docs/trips.md#deployment-checklist) for the
 complete target-specific checklist, runtime-role smoke checks and recovery.
+
+The shared-geography trip update requires no additional SQL migration: version-2
+itineraries fit the existing saved document column. Deploy the updated Worker,
+English/Spanish pages and client modules together. Before promotion, test trip
+creation and public browsing on phone and desktop: pick a country, subregion and
+hotspot through the shared `/explore` dialog, edit dates, save, launch whole-trip
+and single-stop quizzes, and verify table/dialog overflow and touch controls.
+Existing v1 browser/link data converts on read; preserve the generated compatibility
+map. See [docs/trips.md](docs/trips.md) and [MOBILE.md](MOBILE.md).

@@ -27,7 +27,8 @@ async function tokens(person,nonce){
  const id=await new SignJWT({sub:person.sub,email:person.email,email_verified:true,token_use:'id',...(nonce?{nonce}:{})}).setIssuer(issuer).setAudience(client).setProtectedHeader({alg:'RS256',kid:'fixture'}).setIssuedAt().setExpirationTime('1h').sign(privateKey);
  return Response.json({id_token:id,access_token:randomBytes(32).toString('base64url'),refresh_token:refresh,expires_in:3600});
 }
-const env={...config,METRICS_ENABLED:process.argv.includes('--metrics')?'true':'false',DB:db,DEPLOYMENT_TARGET:'standalone',PUBLIC_ORIGIN:'https://quiz.test',AUTH_ENABLED:'true',AUTH_SESSION_ENABLED:'true',AUTH_ISSUER:issuer,AUTH_DOMAIN:domain,AUTH_CLIENT_ID:client,AUTH_SESSION_KEYS:JSON.stringify({active:'fixture',keys:{fixture:randomBytes(32).toString('base64url')}}),AUTH_FETCH:async(url,options)=>{
+const tripFixture=process.argv.includes('--trips')?await (await import('./serving-test-fixtures.mjs')).syntheticServing():null;
+const env={...config,...(tripFixture?{EBD_BUCKET:tripFixture.bucket,SEASONAL_RELEASE:tripFixture.registry}:{}),METRICS_ENABLED:process.argv.includes('--metrics')?'true':'false',DB:db,DEPLOYMENT_TARGET:'standalone',PUBLIC_ORIGIN:'https://quiz.test',AUTH_ENABLED:'true',AUTH_SESSION_ENABLED:'true',AUTH_ISSUER:issuer,AUTH_DOMAIN:domain,AUTH_CLIENT_ID:client,AUTH_SESSION_KEYS:JSON.stringify({active:'fixture',keys:{fixture:randomBytes(32).toString('base64url')}}),AUTH_FETCH:async(url,options)=>{
  if(url===issuer+'/.well-known/jwks.json')return Response.json({keys:[jwk]});
  const body=new URLSearchParams(options.body);
  if(url===domain+'/oauth2/revoke'){refreshes.delete(body.get('token'));return new Response('');}
@@ -61,5 +62,5 @@ const tls=https.createServer({key:await fs.readFile(key),cert:await fs.readFile(
 env.PUBLIC_ORIGIN='https://localhost:'+tls.address().port;
 application=createHttpServer(env);await new Promise(resolve=>application.listen(0,'127.0.0.1',resolve));
 console.log(JSON.stringify({fixtureReady:true,port:bridge.address().port,origin:env.PUBLIC_ORIGIN}));
-let closing=false;async function stop(){if(closing)return;closing=true;bridge.closeAllConnections();tls.closeAllConnections();application.closeAllConnections();await Promise.all([new Promise(r=>tls.close(r)),new Promise(r=>bridge.close(r)),new Promise(r=>application.close(r))]);await db.close();await fs.rm(folder,{recursive:true,force:true});}
+let closing=false;async function stop(){if(closing)return;closing=true;bridge.closeAllConnections();tls.closeAllConnections();application.closeAllConnections();await Promise.all([new Promise(r=>tls.close(r)),new Promise(r=>bridge.close(r)),new Promise(r=>application.close(r))]);await db.close();if(tripFixture)await fs.rm(tripFixture.objects,{recursive:true,force:true});await fs.rm(folder,{recursive:true,force:true});}
 process.on('SIGTERM',()=>stop().then(()=>process.exit(0)));process.on('SIGINT',()=>stop().then(()=>process.exit(0)));

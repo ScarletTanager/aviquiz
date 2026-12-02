@@ -1,6 +1,6 @@
 import {tripMessage as tr} from '../dist/trip-messages.mjs';
-import {validateRoute} from '../dist/routes.mjs';
-import catalog from '../dist/route-pilot.json' with {type:'json'};
+import {validateTrip} from '../dist/trip-core.mjs';
+import {geographyApi} from './geography-api.mjs';
 import {databaseForEnvironment} from './database.mjs';
 import {resolvePrincipal} from './identity.mjs';
 import {verifierForEnvironment} from './cognito.mjs';
@@ -11,7 +11,7 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}
 const view=r=>({id:r.id,trip:JSON.parse(r.document_json),visibility:r.visibility,revision:r.revision,createdAt:r.created_at,updatedAt:r.updated_at});
 async function input(request){
  const reader=request.body?.getReader();if(!reader)throw new SyntaxError();let raw='',size=0;const decoder=new TextDecoder();
- for(;;){const {value,done}=await reader.read();if(done)break;size+=value.length;if(size>16384){await reader.cancel();throw new SyntaxError();}raw+=decoder.decode(value,{stream:true});}
+ for(;;){const {value,done}=await reader.read();if(done)break;size+=value.length;if(size>65536){await reader.cancel();throw new SyntaxError();}raw+=decoder.decode(value,{stream:true});}
  return JSON.parse(raw+decoder.decode());
 }
 export async function tripsApi(request,env,{verifyIdentity}={}){
@@ -38,7 +38,23 @@ export async function tripsApi(request,env,{verifyIdentity}={}){
   if((existing?.revision||0)!==body.revision)return error('conflict',409);
   if(request.method==='DELETE'&&!existing)return error('notFound',404);
   let trip;
-  if(request.method==='PUT')try{trip=validateRoute(body.trip,catalog);if(!['private','public'].includes(body.visibility))throw new Error();}catch{return error('invalid',400);}
+  if(request.method==='PUT'){
+   try{trip=validateTrip(body.trip);if(!['private','public'].includes(body.visibility))throw new Error();}catch{return error('invalid',400);}
+   // Serial bounded lookups use the same cached directory as /explore; supplied
+   // labels/trails are hints only and are replaced with canonical metadata.
+   const resolved=new Map();
+   for(const stop of trip.stops){
+    let location=resolved.get(stop.place);
+    if(!location){
+     const response=await geographyApi(new Request(url.origin+'/api/geography?'+new URLSearchParams({parent:stop.place,type:'regions'})),env);
+     if(response.status>=500)return response;
+     if(!response.ok)return error('invalid',400);
+     location=await response.json();resolved.set(stop.place,location);
+    }
+    if(!location.parent.supported||!location.parent.quizSupported||['world','continent'].includes(location.parent.kind))return error('invalid',400);
+    stop.name=location.parent.name;stop.trail=location.ancestors.map(n=>n.id);
+   }
+  }
   const now=new Date().toISOString(),token=crypto.randomUUID(),revision=body.revision+1;
   const audit=(action,condition,args)=>db.prepare(`INSERT INTO audit_events(id,actor_user_id,action,resource_type,resource_id,details_json,created_at) SELECT ?,?,?,'route',?,'{}',? WHERE ${condition}`).bind(crypto.randomUUID(),owner,action,id,now,...args);
   if(request.method==='DELETE'){

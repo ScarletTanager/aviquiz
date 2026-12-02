@@ -18,6 +18,10 @@ for(const language of languages){
 const vendor=await build({stdin:{contents:'export {default} from "i18next";',resolveDir:root},bundle:true,format:'esm',platform:'browser',minify:true,write:false,target:'es2022'});
 await fs.writeFile(path.join(root,'dist/i18next.mjs'),'// Generated from pinned i18next. See i18next-LICENSE.txt.\n'+vendor.outputFiles[0].text);
 await fs.copyFile(path.join(root,'node_modules/i18next/LICENSE'),path.join(root,'dist/i18next-LICENSE.txt'));
+// Compatibility mapping only: new trips use the shared live geography directory.
+const legacyNodes=JSON.parse(await read('dist/geography-seed.json')).nodes,legacyById=new Map(legacyNodes.map(n=>[n.id,n])),legacyStops={};
+for(const n of legacyNodes)for(const old of n.pilotIds||[]){const trail=[];let at=n;while(at){trail.unshift(at.id);at=legacyById.get(at.parent);}legacyStops[old]={place:n.id,name:n.name,trail};}
+await fs.writeFile(path.join(root,'dist/trip-legacy-places.mjs'),'// Compatibility IDs from geography-seed.json. Not a trip location catalog.\nexport default '+JSON.stringify(legacyStops)+';\n');
 const references=await read('data/route-photo-references.json');
 JSON.parse(references);
 await fs.writeFile(path.join(root,'dist/route-photo-references-data.mjs'),'// Generated from data/route-photo-references.json; see route-photo-references.mjs for attribution.\nexport default '+references.trim()+';\n');

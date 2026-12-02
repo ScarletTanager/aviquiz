@@ -46,5 +46,12 @@
   "back": "Volver a tus viajes",
   "accountChanged": "Cambió la cuenta con sesión activa. Tu borrador se conservó como un viaje nuevo. Abre un viaje guardado para editarlo.",
   "retry": "Volver a cargar viajes guardados",
-  "accountUnknown": "No se pudo verificar tu cuenta. Vuelve a intentarlo antes de guardar; puedes seguir practicando como visitante."
+  "accountUnknown": "No se pudo verificar tu cuenta. Vuelve a intentarlo antes de guardar; puedes seguir practicando como visitante.",
+  "useLocation": "Usar esta ubicación",
+  "chooseLocation": "Elegir una ubicación",
+  "locationHelp": "Elige cualquier país, subregión o sitio disponible en el mismo explorador de Hacer un cuestionario.",
+  "sharedCoverage": "Las especies y las fotos estacionales usan los mismos datos de Hacer un cuestionario, según la fecha de visita de cada parada. Los cuestionarios del viaje completo combinan las paradas sin repetir especies.",
+  "loadingSpecies": "Cargando las especies de tu viaje…",
+  "retrySpecies": "Volver a cargar las especies",
+  "legacyExtras": "Se conservan los objetivos adicionales de este viaje anterior."
 }

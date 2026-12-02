@@ -3,13 +3,13 @@ import fs from 'node:fs/promises';
 import {tripsApi} from './worker/trips-api.mjs';
 import {api} from './dist/server/index.js';
 import {accountService} from './worker/accounts.mjs';
-const catalog=JSON.parse(await fs.readFile('dist/route-pilot.json','utf8'));
-const trip={v:1,title:'A private trip',stops:catalog.places.slice(0,2).map(p=>({place:p.id,date:'2026-'+p.start})),single:true,extras:[]};
+const trip={v:2,title:'A private trip',stops:[{place:'US-NC-037',name:'Chatham County',date:'2026-09-20',trail:['world','continent:North America','US','US-NC','US-NC-037']},{place:'CO',name:'Colombia',date:'2026-09-20',trail:['world','continent:South America','CO']}],single:true,extras:[]};
 export async function runTripTests(db){
  const claims=subject=>({issuer:'https://trips.fixture.test/pool',subject,email:subject+'@example.org',emailVerified:true});
  const service=accountService(db),owner=await service.registerVerifiedUser(claims('trips-owner')),other=await service.registerVerifiedUser(claims('trips-other'));
  await db.prepare("INSERT INTO app_grants(user_id,permission) VALUES (?,'system.admin')").bind(other).run();
- const env={DB:db,DB_DRIVER:db.dialect,DEPLOYMENT_TARGET:'standalone'};
+ const fixture=await (await import('./scripts/serving-test-fixtures.mjs')).syntheticServing();
+ const env={EBD_BUCKET:fixture.bucket,SEASONAL_RELEASE:fixture.registry,DB:db,DB_DRIVER:db.dialect,DEPLOYMENT_TARGET:'standalone'};
  const call=async(path,{as='trips-owner',method='GET',body,headers={},dispatch=tripsApi}={})=>{
   const request=new Request('https://quiz.test/api/trips'+path,{method,headers:{...(body?{'origin':'https://quiz.test','content-type':'application/json'}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});
   const response=await dispatch(request,env,{verifyIdentity:async()=>as?claims(as):null});return {status:response.status,body:await response.json()};
@@ -50,6 +50,14 @@ export async function runTripTests(db){
  assert.equal((await call('')).body.trips.length,10);
  assert.equal(Number((await db.prepare('SELECT COUNT(*) n FROM saved_trips WHERE owner_user_id=?').bind(owner).first()).n),10);
  const noIdentity=await tripsApi(new Request('https://quiz.test/api/trips/'+id),env,{verifyIdentity:async()=>{throw new Error('provider failure');}});assert.equal(noIdentity.status,503);
+ // Adding a geography package enables trip stops without a trip-catalog edit.
+ const {compileServingRelease}=await import('./scripts/serving-release.mjs');
+ const added={...fixture.originals[0],package:{geography:'BR-SP',revision:'future-fixture'},nodes:[{id:'BR-SP',name:'São Paulo',kind:'subnational1',parent:'BR'},{id:'L999901',name:'New shared hotspot',kind:'hotspot',parent:'BR-SP'}]};
+ added.index={...added.index,places:Object.fromEntries(added.nodes.map(n=>[n.id,Object.values(fixture.originals[0].index.places)[0]]))};
+ env.SEASONAL_RELEASE=await compileServingRelease([...fixture.originals,added],{objects:fixture.objects,navigation:JSON.parse(await fs.readFile('dist/geography-seed.json','utf8')).nodes});
+ const future={...trip,stops:[{place:'L999901',name:'Untrusted client label',date:'2026-09-20',trail:[]}]};
+ const futureSave=await call('/'+crypto.randomUUID(),{as:'trips-other',method:'PUT',body:write(0,'private',future)});assert.equal(futureSave.status,201);assert.equal(futureSave.body.saved.trip.stops[0].name,'New shared hotspot');assert.ok(futureSave.body.saved.trip.stops[0].trail.includes('BR-SP'));
+ await fs.rm(fixture.objects,{recursive:true,force:true});
  console.log('Passed trips '+db.dialect+': private-by-default, owner-only including admin denial, public guest access, account guard, validation, CAS conflicts, atomic audit, concurrent ten-trip cap, deletion and slot reuse.');
 }
 if(process.argv.includes('--sqlite')){

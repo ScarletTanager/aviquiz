@@ -1,6 +1,14 @@
 import {t} from './i18n.mjs';
 // Explicit keys keep locale and placeholder checks exhaustive.
 const messages={
+ useLocation:()=>t('trips:useLocation'),
+ chooseLocation:()=>t('trips:chooseLocation'),
+ locationHelp:()=>t('trips:locationHelp'),
+ sharedCoverage:()=>t('trips:sharedCoverage'),
+ loadingSpecies:()=>t('trips:loadingSpecies'),
+ retrySpecies:()=>t('trips:retrySpecies'),
+ legacyExtras:()=>t('trips:legacyExtras'),
+
  notFound:()=>t('trips:notFound'),
  method:()=>t('trips:method'),
  invalid:()=>t('trips:invalid'),
