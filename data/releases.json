@@ -1,13 +1,22 @@
 {
-  "currentTag": "v0.3.0-alpha.3",
+  "currentTag": "v0.3.0-alpha.4",
   "releases": [
+    {
+      "tag": "v0.3.0-alpha.4",
+      "releaseDate": "2026-12-03",
+      "intro": "alpha0303Intro",
+      "items": [
+        "alpha0303Map"
+      ]
+    },
     {
       "tag": "v0.3.0-alpha.3",
       "releaseDate": "2026-12-03",
       "intro": "alpha0303Intro",
       "items": [
         "alpha0303Map"
-      ]
+      ],
+      "includedIn": "v0.3.0-alpha.4"
     },
     {
       "tag": "v0.3.0-alpha.2",
