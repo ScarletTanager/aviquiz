@@ -523,3 +523,48 @@ reservations against the 60 GiB free-space floor. A larger budget is a ceiling,
 not a guarantee that aggregation will finish within it. Recheck disk/status as it
 runs. `--hours 48` can similarly replace the runtime budget; omitting either
 option preserves that saved limit. Rejected starts leave saved job state unchanged.
+
+## Retain portable bundles and clean reproducible intermediates
+
+Photo collection and release activation are independent of processed bundle retention.
+Keep the shared collector SQLite database, browser profile, original EBD archives,
+portable `serving/` package, photo catalog, reports and small job state locally.
+Never run cleanup on an incomplete job (including Canada while still processing).
+
+1. Run `scripts/process-ebd validate /path/to/job/export-N/serving` locally.
+2. Transfer only that portable package to a temporary folder on the DO droplet.
+   Run the committed `scripts/archive-ebd-package.mjs --package DIR --receipt NEW_FILE`
+   with the existing protected Spaces environment through systemd EnvironmentFile.
+   The helper requires VPC-private DNS, validates all package facts and local file
+   hashes, writes missing files privately under their SHA-256 keys, and downloads
+   every object to verify length and SHA-256. It never changes serving registries,
+   pointers, application code, bucket policy or an existing immutable object.
+3. Copy the small receipt back locally and retain it on the droplet. It identifies
+   the geography, version, every filename/hash/length and the package.json object key.
+   The uncompressed package.json descriptor and its files are independently
+   recoverable using those immutable keys; keep the receipt with job provenance.
+4. Only after successful read-back verification, clean that one job:
+
+```sh
+scripts/process-ebd --root /path/to/ebd_jobs cleanup US-AK \
+  --receipt /path/to/US-AK-archive-receipt.json
+```
+
+Cleanup takes the job lock, revalidates the retained package, matches all receipt
+files and revision, writes a durable deletion inventory, and removes only named
+extract TSV gzip files and aggregate/reconciliation SQLite databases and sidecars
+from direct stage directories. It includes failed earlier attempts. Reports,
+metadata, exports, archives outside the job and the shared photo queue are retained.
+Symlinks, changed targets and nonempty temporary work directories cause a stop.
+
+The job transitions `completed -> cleaning -> archived`. Status still lists its
+retained package and remote receipt; `archive.deleted_bytes` records logical file
+bytes removed. An interrupted cleanup is rerun with the identical receipt. Both
+`cleaning` and `archived` reject `--resume` with explicit instructions rather than
+trying deleted checksummed inputs. Archived bundles remain usable for photo
+assembly and deployment. To recompute facts, start a fresh job in a new root.
+
+A receipt covers this immutable package revision, not future photo enrichments;
+assembly later produces a new revision without needing the deleted raw extracts
+or aggregation database. No geographic support becomes active until a separately
+approved release consumes the prepared serving registry.

@@ -345,3 +345,25 @@ Keep earlier failure reports. No edits to job state, reference taxonomy or datab
 are needed. The concurrency, disk and memory safeguards remain in force.
 
 Authority: https://www.birds.cornell.edu/clementschecklist/updates-and-corrections-october-2026-page-2/
+
+## Archived jobs and interrupted intermediate cleanup
+
+A job with `status: archived` has a fully verified portable package in Spaces and
+retained locally, but its reproducible extracts/databases have been removed. Check
+`archive.receipt`, `archive.manifest_sha256`, `archive.verified_at` and
+`archive.deleted_bytes`. Do not use `--resume`; use the retained package with
+`assemble`, or start a new job root to reprocess source data.
+
+`status: cleaning` means the receipt and deletion inventory were persisted before
+an interrupted deletion. Re-run `process-ebd --root ROOT cleanup GEO --receipt FILE`
+using the original receipt. It verifies retained bundle integrity before each
+attempt and tolerates inventory entries already removed. If a target or receipt
+changed, stop and inspect; never mark the job archived by hand. An upload failure
+or checksum mismatch must leave the local job/intermediates untouched.
+
+Uploads run on the droplet with private Spaces DNS. Copy only compact processed
+packages there, not the analytical extracts/databases, and verify one geography
+completely before beginning its local cleanup. The service and active geography
+registry are not modified by archiving. Small reports and receipts remain for
+audit and reconstruction. The shared collector queue/profile are never cleanup
+targets, and photo collection need not have completed.
