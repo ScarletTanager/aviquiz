@@ -322,3 +322,26 @@ counts toward the allowance; aggregation starts afresh using the verified extrac
 Startup reserves only remaining possible growth, plus other active job reservations,
 and keeps at least 60 GiB free. Do not delete inputs, relax the free-space floor,
 or assume 50 GiB guarantees completion. See the CLI resource-limit section.
+
+## Alaska export taxonomy mappings (December 3, 2026)
+
+US-AK completed extraction and aggregation, then export reported four unresolved
+source names: Emberiza aureola, E. chrysophrys, E. pallasi and E. variabilis.
+Cornell’s October 2026 generic changes move these to Schoeniclus aureolus,
+S. chrysophrys, S. pallasi and S. variabilis respectively. The reviewed aliases
+require exact target scientific names and species codes yebbun, yebbun1, palbun
+and grybun. Direct reference matches retain priority; unknown names still fail.
+Source facts remain unchanged and the export records the mapping provenance.
+
+After installing the fix, run from the repository root:
+
+```sh
+scripts/process-ebd start US-AK --resume
+scripts/process-ebd status US-AK
+```
+
+Completed extracts and aggregation are verified and reused; only export retries.
+Keep earlier failure reports. No edits to job state, reference taxonomy or databases
+are needed. The concurrency, disk and memory safeguards remain in force.
+
+Authority: https://www.birds.cornell.edu/clementschecklist/updates-and-corrections-october-2026-page-2/

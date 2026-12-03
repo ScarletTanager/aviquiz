@@ -263,6 +263,34 @@ class GeographyTests(tests.AggregateTests):
     def test_export_pacific_wren_retains_source_facts_and_collector_identity(self):
         self._export_name_update_case('Troglodytes pacificus','Nannus pacificus','Pacific Wren','pacwre1','Troglodytidae')
 
+    def test_alaska_bunting_name_updates_are_guarded(self):
+        cases=[('Emberiza aureola','Schoeniclus aureolus','yebbun'),
+               ('Emberiza chrysophrys','Schoeniclus chrysophrys','yebbun1'),
+               ('Emberiza pallasi','Schoeniclus pallasi','palbun'),
+               ('Emberiza variabilis','Schoeniclus variabilis','grybun')]
+        for source,target,code in cases:
+            with self.subTest(source=source):
+                record=dict(sciName=target,speciesCode=code)
+                self.assertEqual(geo.reference_taxon(source,{target:record}),record)
+                self.assertIsNone(geo.reference_taxon(source,{}))
+                self.assertIsNone(geo.reference_taxon(source,{target:dict(record,speciesCode='wrong')}))
+                self.assertIsNone(geo.reference_taxon(source,{'Wrongus name':record}))
+                direct=dict(sciName=source,speciesCode='original')
+                self.assertEqual(geo.reference_taxon(source,{source:direct,target:record}),direct)
+        self.assertIsNone(geo.reference_taxon('Emberiza unknown',{}))
+
+    def test_export_yellow_breasted_bunting_preserves_facts_and_collector_identity(self):
+        self._export_name_update_case('Emberiza aureola','Schoeniclus aureolus','Yellow-breasted Bunting','yebbun','Emberizidae')
+
+    def test_export_yellow_browed_bunting_preserves_facts_and_collector_identity(self):
+        self._export_name_update_case('Emberiza chrysophrys','Schoeniclus chrysophrys','Yellow-browed Bunting','yebbun1','Emberizidae')
+
+    def test_export_pallas_bunting_preserves_facts_and_collector_identity(self):
+        self._export_name_update_case('Emberiza pallasi','Schoeniclus pallasi',"Pallas's Bunting",'palbun','Emberizidae')
+
+    def test_export_gray_bunting_preserves_facts_and_collector_identity(self):
+        self._export_name_update_case('Emberiza variabilis','Schoeniclus variabilis','Gray Bunting','grybun','Emberizidae')
+
     def _export_name_update_case(self,source,target,common,code,family):
         inputs=self.inputs();extract=self.root/'extract';extract.mkdir()
         base=dict(scope='US-NC',manifest=inputs['manifest'],directory=str(extract),_deadline=time.monotonic()+60,reserve_free_bytes=0)
