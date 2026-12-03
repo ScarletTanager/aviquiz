@@ -68,6 +68,58 @@ class GeographyTests(tests.AggregateTests):
         path.write_text(json.dumps(original))
         self.assertEqual(invoke([],used=21,free=90),original['config'])
 
+    def _cleanup_fixture(self):
+        self._export_name_update_case('Emberiza pusilla','Schoeniclus pusillus','Little Bunting','litbun','Emberizidae')
+        jobs=self.root/'archive-jobs';job=jobs/'US-NC';job.mkdir(parents=True)
+        stage=job/'export-1';stage.mkdir();shutil.copytree(self.root/'export'/'serving',stage/'serving')
+        package=stage/'serving';manifest=package/'package.json';m=json.loads(manifest.read_text())
+        files={**m['files'],'package.json':dict(bytes=manifest.stat().st_size,sha256=geo.p.checksum(manifest))}
+        receipt=self.root/'archive-receipt.json';receipt.write_text(json.dumps(dict(schema='aviquiz-ebd-package-archive-v1',bucket='aviquiz-data',geography='US-NC',revision=m['revision'],files=files,verification='download-sha256',network='vpc-private',verifiedAt='2026-12-03T00:00:00Z')))
+        for folder,name in [('extract-1','observations.tsv.gz'),('aggregate-1','daily.sqlite'),('aggregate-2','reconciliation.private.sqlite')]:
+            d=job/folder;d.mkdir();(d/name).write_bytes(b'fixture data');(d/'stage.json').write_text('{}')
+        (job/'recover_extract-1.manifest.json').write_text('{}')
+        info=dict(status='completed',completed=dict(export=dict(package=str(package))))
+        (job/'state.json').write_text(json.dumps(info))
+        return jobs,job,receipt,package
+
+    def test_verified_cleanup_preserves_package_reports_and_clear_resume(self):
+        jobs,job,receipt,package=self._cleanup_fixture()
+        args=type('Args',(),dict(scope='US-NC',receipt=receipt))()
+        before=geo.p.checksum(package/'package.json')
+        with (job/'job.lock').open('a+') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            with self.assertRaisesRegex(ValueError,'running job'):cli.cleanup_job(args,jobs)
+        self.assertEqual(cli.cleanup_job(args,jobs),0)
+        info=cli.state(job);self.assertEqual(info['status'],'archived');self.assertEqual(len(info['archive']['deleted']),3)
+        self.assertFalse((job/'aggregate-1'/'daily.sqlite').exists());self.assertTrue((job/'aggregate-1'/'stage.json').exists());self.assertTrue((job/'recover_extract-1.manifest.json').exists())
+        self.assertEqual(geo.p.checksum(package/'package.json'),before)
+        self.assertEqual(cli.cleanup_job(args,jobs),0)
+        with patch.object(sys,'argv',['process-ebd','--root',str(jobs),'start','US-NC','--resume']),self.assertRaisesRegex(ValueError,'archived'):
+            cli.main()
+
+    def test_cleanup_refuses_mismatched_receipt_and_symlink(self):
+        jobs,job,receipt,package=self._cleanup_fixture();args=type('Args',(),dict(scope='US-NC',receipt=receipt))()
+        original=receipt.read_text();r=json.loads(original);r['revision']='wrong';receipt.write_text(json.dumps(r))
+        with self.assertRaisesRegex(ValueError,'receipt'):cli.cleanup_job(args,jobs)
+        self.assertEqual(cli.state(job)['status'],'completed');self.assertTrue((job/'aggregate-1'/'daily.sqlite').exists())
+        receipt.write_text(original);target=job/'aggregate-1'/'daily.sqlite';target.unlink();target.symlink_to(package/'package.json')
+        with self.assertRaisesRegex(ValueError,'symbolic'):cli.cleanup_job(args,jobs)
+        self.assertEqual(cli.state(job)['status'],'completed')
+
+    def test_cleanup_interruption_is_retryable_and_blocks_resume(self):
+        jobs,job,receipt,package=self._cleanup_fixture();args=type('Args',(),dict(scope='US-NC',receipt=receipt))()
+        unlink=Path.unlink;count=0
+        def interrupted(file,*a,**kw):
+            nonlocal count
+            count+=1
+            if count==2:raise OSError('simulated interruption')
+            return unlink(file,*a,**kw)
+        with patch.object(Path,'unlink',interrupted),self.assertRaisesRegex(OSError,'interruption'):cli.cleanup_job(args,jobs)
+        self.assertEqual(cli.state(job)['status'],'cleaning')
+        with patch.object(sys,'argv',['process-ebd','--root',str(jobs),'start','US-NC','--resume']),self.assertRaisesRegex(ValueError,'archived'):
+            cli.main()
+        self.assertEqual(cli.cleanup_job(args,jobs),0);self.assertEqual(cli.state(job)['status'],'archived')
+
     def test_resource_limit_diagnostics_distinguish_thresholds(self):
         config=dict(reserve_free_bytes=60,disk_bytes=20,seconds=24,memory_bytes=768)
         observed=dict(free_bytes=61,job_bytes=19,elapsed_seconds=23,rss_bytes=767)
@@ -262,6 +314,34 @@ class GeographyTests(tests.AggregateTests):
 
     def test_export_pacific_wren_retains_source_facts_and_collector_identity(self):
         self._export_name_update_case('Troglodytes pacificus','Nannus pacificus','Pacific Wren','pacwre1','Troglodytidae')
+
+    def test_alaska_bunting_name_updates_are_guarded(self):
+        cases=[('Emberiza aureola','Schoeniclus aureolus','yebbun'),
+               ('Emberiza chrysophrys','Schoeniclus chrysophrys','yebbun1'),
+               ('Emberiza pallasi','Schoeniclus pallasi','palbun'),
+               ('Emberiza variabilis','Schoeniclus variabilis','grybun')]
+        for source,target,code in cases:
+            with self.subTest(source=source):
+                record=dict(sciName=target,speciesCode=code)
+                self.assertEqual(geo.reference_taxon(source,{target:record}),record)
+                self.assertIsNone(geo.reference_taxon(source,{}))
+                self.assertIsNone(geo.reference_taxon(source,{target:dict(record,speciesCode='wrong')}))
+                self.assertIsNone(geo.reference_taxon(source,{'Wrongus name':record}))
+                direct=dict(sciName=source,speciesCode='original')
+                self.assertEqual(geo.reference_taxon(source,{source:direct,target:record}),direct)
+        self.assertIsNone(geo.reference_taxon('Emberiza unknown',{}))
+
+    def test_export_yellow_breasted_bunting_preserves_facts_and_collector_identity(self):
+        self._export_name_update_case('Emberiza aureola','Schoeniclus aureolus','Yellow-breasted Bunting','yebbun','Emberizidae')
+
+    def test_export_yellow_browed_bunting_preserves_facts_and_collector_identity(self):
+        self._export_name_update_case('Emberiza chrysophrys','Schoeniclus chrysophrys','Yellow-browed Bunting','yebbun1','Emberizidae')
+
+    def test_export_pallas_bunting_preserves_facts_and_collector_identity(self):
+        self._export_name_update_case('Emberiza pallasi','Schoeniclus pallasi',"Pallas's Bunting",'palbun','Emberizidae')
+
+    def test_export_gray_bunting_preserves_facts_and_collector_identity(self):
+        self._export_name_update_case('Emberiza variabilis','Schoeniclus variabilis','Gray Bunting','grybun','Emberizidae')
 
     def _export_name_update_case(self,source,target,common,code,family):
         inputs=self.inputs();extract=self.root/'extract';extract.mkdir()

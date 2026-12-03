@@ -162,6 +162,55 @@ def recover_job(args, root):
         finally:
             handle.close()
 
+def cleanup_job(args, root):
+    job=root/args.scope
+    handle=locked(job)
+    if handle is None: raise ValueError('This geography already has a running job')
+    try:
+        names={'sampling.tsv.gz','observations.tsv.gz','daily.sqlite','daily.partial.sqlite','reconciliation.private.sqlite'}
+        names|={n+suffix for n in list(names) if n.endswith('.sqlite') for suffix in ('-wal','-shm','-journal')}
+        info=state(job)
+        if info.get('status') not in ('completed','cleaning','archived'): raise ValueError('Cleanup requires a completed, remotely verified job')
+        package=Path(info['completed']['export']['package']).resolve()
+        if package.parent.parent!=job.resolve() or not package.parent.name.startswith('export-'): raise ValueError('Package must remain within this job export')
+        validation=data.packages.validate(package)
+        receipt_path=args.receipt.resolve();receipt=data.load(receipt_path)
+        manifest=package/'package.json';expected=data.load(manifest)
+        if receipt.get('schema')!='aviquiz-ebd-package-archive-v1' or receipt.get('bucket')!='aviquiz-data' or receipt.get('geography')!=args.scope or receipt.get('revision')!=validation['revision'] or receipt.get('verification')!='download-sha256' or receipt.get('network')!='vpc-private': raise ValueError('Expected complete private-network remote-verification receipt for this package')
+        files={**expected['files'],'package.json':dict(bytes=manifest.stat().st_size,sha256=data.p.checksum(manifest))}
+        if receipt.get('files')!=files or not receipt.get('verifiedAt'): raise ValueError('Archive receipt does not match complete package files')
+        if info.get('archive') and info['archive'].get('receipt_sha256')!=data.p.checksum(receipt_path): raise ValueError('Cleanup receipt changed; preserve original evidence')
+        if info.get('status')=='archived': print(json.dumps({'scope':args.scope,'status':'archived','already_cleaned':True}));return 0
+        if info.get('status')=='completed':
+            candidates=[]
+            for folder in sorted(job.iterdir()):
+                if not folder.name.startswith(('extract-','recover_extract-','aggregate-')): continue
+                if folder.name.endswith('.manifest.json') and folder.is_file() and not folder.is_symlink(): continue
+                if folder.is_symlink() or not folder.is_dir(): raise ValueError('Unsafe stage directory during cleanup')
+                for name in sorted(names):
+                    file=folder/name
+                    if file.is_symlink(): raise ValueError('Cleanup refuses symbolic links')
+                    if file.exists():
+                        if not file.is_file(): raise ValueError('Cleanup target is not a regular file')
+                        candidates.append(dict(path=str(file.relative_to(job)),bytes=file.stat().st_size))
+                temp=folder/'tmp'
+                if temp.exists() and (temp.is_symlink() or not temp.is_dir() or any(temp.iterdir())): raise ValueError('Nonempty or unsafe stage tmp directory; inspect manually')
+            info.update(status='cleaning',archive=dict(receipt=str(receipt_path),receipt_sha256=data.p.checksum(receipt_path),bucket=receipt['bucket'],revision=receipt['revision'],manifest_sha256=files['package.json']['sha256'],verified_at=receipt['verifiedAt'],candidates=candidates,deleted=[],started_at=time.time()))
+            write(job/'state.json',info)
+        archive=info['archive']
+        for row in archive['candidates']:
+            rel=Path(row['path']);file=job/rel
+            if rel.name not in names or rel.is_absolute() or len(rel.parts)!=2 or '..' in rel.parts or not rel.parts[0].startswith(('extract-','recover_extract-','aggregate-')) or file.parent.is_symlink() or file.is_symlink() or file.resolve().parent.parent!=job.resolve(): raise ValueError('Unsafe cleanup inventory path')
+            if file.exists():
+                if not file.is_file() or file.stat().st_size!=row['bytes']: raise ValueError('Cleanup target changed')
+                file.unlink()
+            if row['path'] not in archive['deleted']:archive['deleted'].append(row['path']);write(job/'state.json',info)
+        info.update(status='archived',phase='done');archive.update(finished_at=time.time(),deleted_bytes=sum(r['bytes'] for r in archive['candidates']))
+        write(job/'state.json',info)
+        print(json.dumps(dict(scope=args.scope,status='archived',deleted_bytes=archive['deleted_bytes'],package=str(package))))
+        return 0
+    finally: handle.close()
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__); parser.add_argument('--root', type=Path, default=ROOT)
     sub=parser.add_subparsers(dest='command', required=True)
@@ -172,6 +221,7 @@ def main():
     for cmd in ('start','run'):
         q=sub.add_parser(cmd); q.add_argument('scope'); q.add_argument('--parent'); q.add_argument('--manifest',type=Path,default=DEFAULT_MANIFEST); q.add_argument('--taxonomy',type=Path,default=DEFAULT_TAXONOMY); q.add_argument('--photo-db',type=Path,default=DEFAULT_PHOTO_DB); q.add_argument('--resume',action='store_true'); q.add_argument('--disk-gib',type=int); q.add_argument('--hours',type=int); q.add_argument('--first-year',type=int,default=2017); q.add_argument('--last-year',type=int,default=2025)
     q=sub.add_parser('recover',help='Validate/reuse an incomplete extraction, then run remaining stages');q.add_argument('scope');q.add_argument('--extract-dir',type=Path);q.add_argument('--check-only',action='store_true');q.add_argument('--hours',type=int);q.add_argument('--disk-gib',type=int)
+    q=sub.add_parser('cleanup',help='Remove reproducible intermediates only after verified package archival');q.add_argument('scope');q.add_argument('--receipt',type=Path,required=True)
     for cmd in ('status','stop'):
         q=sub.add_parser(cmd); q.add_argument('scope',nargs='?' if cmd=='status' else None)
         if cmd=='status':q.add_argument('--short',action='store_true',help='Show only geography and top-level status in a compact table')
@@ -266,6 +316,9 @@ def main():
             print(f"{'GEOGRAPHY':<{width}}  STATUS")
             for scope,status in summaries:print(f'{scope:<{width}}  {status}')
         return 0
+    if args.command=='cleanup':
+        data.validate_scope(args.scope)
+        return cleanup_job(args,root)
     if args.command=='recover':
         data.validate_scope(args.scope,'US' if args.scope.startswith('L') else None)
         return recover_job(args,root)
@@ -291,6 +344,7 @@ def main():
     if not 1800<=args.first_year<=args.last_year or args.last_year-args.first_year>1000: raise ValueError('Invalid limits or year range')
     old=state(job)
     if args.resume:
+        if old.get('archive') or old.get('status') in ('archived','cleaning'): raise ValueError('Job intermediates have been archived or cleanup is in progress; the retained package is ready for assembly. Retry cleanup with its original receipt if needed; use a new root to reprocess, not --resume.')
         if not old or old.get('status')=='completed': raise ValueError('No interrupted job to resume')
         info=dict(old,config=dict(old['config']));info.pop('error',None)
         if args.disk_gib is not None: info['config']['disk_bytes']=args.disk_gib*GIB

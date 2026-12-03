@@ -322,3 +322,80 @@ counts toward the allowance; aggregation starts afresh using the verified extrac
 Startup reserves only remaining possible growth, plus other active job reservations,
 and keeps at least 60 GiB free. Do not delete inputs, relax the free-space floor,
 or assume 50 GiB guarantees completion. See the CLI resource-limit section.
+
+## Alaska export taxonomy mappings (December 3, 2026)
+
+US-AK completed extraction and aggregation, then export reported four unresolved
+source names: Emberiza aureola, E. chrysophrys, E. pallasi and E. variabilis.
+Cornell’s October 2026 generic changes move these to Schoeniclus aureolus,
+S. chrysophrys, S. pallasi and S. variabilis respectively. The reviewed aliases
+require exact target scientific names and species codes yebbun, yebbun1, palbun
+and grybun. Direct reference matches retain priority; unknown names still fail.
+Source facts remain unchanged and the export records the mapping provenance.
+
+After installing the fix, run from the repository root:
+
+```sh
+scripts/process-ebd start US-AK --resume
+scripts/process-ebd status US-AK
+```
+
+Completed extracts and aggregation are verified and reused; only export retries.
+Keep earlier failure reports. No edits to job state, reference taxonomy or databases
+are needed. The concurrency, disk and memory safeguards remain in force.
+
+Authority: https://www.birds.cornell.edu/clementschecklist/updates-and-corrections-october-2026-page-2/
+
+## Archived jobs and interrupted intermediate cleanup
+
+A job with `status: archived` has a fully verified portable package in Spaces and
+retained locally, but its reproducible extracts/databases have been removed. Check
+`archive.receipt`, `archive.manifest_sha256`, `archive.verified_at` and
+`archive.deleted_bytes`. Do not use `--resume`; use the retained package with
+`assemble`, or start a new job root to reprocess source data.
+
+`status: cleaning` means the receipt and deletion inventory were persisted before
+an interrupted deletion. Re-run `process-ebd --root ROOT cleanup GEO --receipt FILE`
+using the original receipt. It verifies retained bundle integrity before each
+attempt and tolerates inventory entries already removed. If a target or receipt
+changed, stop and inspect; never mark the job archived by hand. An upload failure
+or checksum mismatch must leave the local job/intermediates untouched.
+
+Uploads run on the droplet with private Spaces DNS. Copy only compact processed
+packages there, not the analytical extracts/databases, and verify one geography
+completely before beginning its local cleanup. The service and active geography
+registry are not modified by archiving. Small reports and receipts remain for
+audit and reconstruction. The shared collector queue/profile are never cleanup
+targets, and photo collection need not have completed.
+
+## Completed archival batch - December 3, 2026
+
+55 completed jobs were retained in private `aviquiz-data`: the 50 US states and
+District of Columbia, plus Bolivia, Brazil, Ecuador and Peru. Canada (`CA`) was
+explicitly excluded. Each local bundle passed full validation before transfer;
+every stored file was downloaded and SHA-256 checked over VPC-private Spaces,
+then only that job’s inventoried reproducible intermediates were deleted.
+
+The batch removed 270,326,065,637 logical bytes (251.76 GiB); approximately 346 GiB
+was free afterward. 402 unique package objects total 717,480,341 bytes. All 55
+retained local packages were checksum-checked again after cleanup. A Bolivia
+photo assembly succeeded using the retained package and shared collector queue
+after its extract/aggregate files were removed; this does not represent final
+photo collection approval or a serving release.
+
+Receipts, plan, logs and summary remain under workspace
+`outputs/ebd_archive_20261203/`; per-package remote receipts remain in the droplet
+support directory `/srv/aviquiz/support/ebd-archive-942057b/receipts/`. The combined
+`aviquiz-ebd-package-inventory-v1` inventory identifies every package.json object
+and every constituent file for reconstruction. Inventory descriptor SHA-256:
+`bc9fdfe9f4ccfca343577293ba8525fe49d1fcfe0e77b0f838f3351a89226c5e`.
+The inventory is not a live serving registry or activation pointer.
+
+Operational adjustments: recovered jobs have sibling `recover_extract-*.manifest.json`
+files; cleanup preserves them rather than mistaking them for directories. The
+small droplet accepts a hash-bound full local validation attestation instead of
+repeating semantic parsing; all transfer and remote read-back checks remain.
+One SSH establishment timeout occurred after Ecuador was already verified and
+cleaned; the batch resumed from saved receipts, without reprocessing facts.
+Original EBD/partition archives, collector queue/profile, exported packages and
+small provenance/error/quarantine reports were retained.
