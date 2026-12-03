@@ -54,5 +54,7 @@
   "alpha0302Intro": "Incluye las funciones para guardar y compartir viajes de v0.3.0-alpha.1, con un mapa actualizado de la cobertura próxima.",
   "alpha0302Map": "El mapa de inicio señala como próximas las ubicaciones cuyos datos ya se procesaron: Bolivia, Brasil, Ecuador, Perú, otros catorce estados de Estados Unidos y el Distrito de Columbia. Estas ubicaciones aún no están habilitadas para cuestionarios.",
   "alpha0303Intro": "Incluye todas las funciones y mejoras de v0.3.0-alpha.2, con un mapa de cobertura actualizado.",
-  "alpha0303Map": "El mapa de inicio muestra como próximos a estar disponibles Canadá, Estados Unidos —excepto Carolina del Norte, que ya está disponible—, Perú, Ecuador, Brasil y Bolivia. Colombia y Carolina del Norte siguen disponibles para los cuestionarios."
+  "alpha0303Map": "El mapa de inicio muestra como próximos a estar disponibles Canadá, Estados Unidos —excepto Carolina del Norte, que ya está disponible—, Perú, Ecuador, Brasil y Bolivia. Colombia y Carolina del Norte siguen disponibles para los cuestionarios.",
+  "alpha0305Intro": "Incluye todas las funciones y mejoras de v0.3.0-alpha.4, con una leyenda de cobertura corregida.",
+  "alpha0305Legend": "La leyenda de inicio y la descripción accesible del mapa ahora coinciden con la cobertura próxima que muestra el mapa: Estados Unidos excepto Carolina del Norte, Canadá, Bolivia, Brasil, Ecuador y Perú."
 }

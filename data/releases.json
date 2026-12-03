@@ -1,6 +1,14 @@
 {
-  "currentTag": "v0.3.0-alpha.4",
+  "currentTag": "v0.3.0-alpha.5",
   "releases": [
+    {
+      "tag": "v0.3.0-alpha.5",
+      "releaseDate": "2026-12-03",
+      "intro": "alpha0305Intro",
+      "items": [
+        "alpha0305Legend"
+      ]
+    },
     {
       "tag": "v0.3.0-alpha.4",
       "releaseDate": "2026-12-03",

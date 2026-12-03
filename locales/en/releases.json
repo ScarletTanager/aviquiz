@@ -54,5 +54,7 @@
   "alpha0302Intro": "Includes the saved and shared trip features from v0.3.0-alpha.1, with an updated map of upcoming coverage.",
   "alpha0302Map": "The homepage map marks completed datasets for Bolivia, Brazil, Ecuador, Peru, fourteen additional US states and the District of Columbia as coming soon. These locations are not yet enabled for quizzes.",
   "alpha0303Intro": "Includes all features and improvements from v0.3.0-alpha.2, with an updated coverage map.",
-  "alpha0303Map": "The homepage map marks Canada, the United States beyond currently available North Carolina, Peru, Ecuador, Brazil and Bolivia as coming soon. Colombia and North Carolina remain available for quizzes."
+  "alpha0303Map": "The homepage map marks Canada, the United States beyond currently available North Carolina, Peru, Ecuador, Brazil and Bolivia as coming soon. Colombia and North Carolina remain available for quizzes.",
+  "alpha0305Intro": "Includes all features and improvements from v0.3.0-alpha.4, with a corrected coverage legend.",
+  "alpha0305Legend": "The homepage legend and accessible map description now match the coming-soon coverage shown on the map: the United States beyond North Carolina, Canada, Bolivia, Brazil, Ecuador and Peru."
 }
