@@ -301,3 +301,24 @@ scripts/process-ebd status US-WA
 Completed extraction and aggregation are reused; a new export attempt is made.
 Keep the previous error reports and leave job state/reference data untouched.
 The normal checksum checks and concurrency/resource limits still apply.
+
+## California job disk limit (December 3, 2026)
+
+US-CA completed extraction, then aggregation stopped with `AQ-EBD-001` and
+`resource_limit.violations: ["job_disk"]`. Observed job usage was 21,511,083,738
+bytes against a 21,474,836,480-byte limit; free disk and worker memory remained
+within their limits. This was not a missing taxonomy mapping.
+
+After installing the resume-limit fix, an operator can use:
+
+```sh
+scripts/process-ebd start US-CA --resume --disk-gib 50
+scripts/process-ebd status US-CA
+```
+
+The explicit total disk allowance now persists to job configuration. Omitted
+`--disk-gib`/`--hours` preserve saved values. The failed aggregate is retained and
+counts toward the allowance; aggregation starts afresh using the verified extract.
+Startup reserves only remaining possible growth, plus other active job reservations,
+and keeps at least 60 GiB free. Do not delete inputs, relax the free-space floor,
+or assume 50 GiB guarantees completion. See the CLI resource-limit section.

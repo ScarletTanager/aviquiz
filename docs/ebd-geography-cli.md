@@ -21,7 +21,7 @@ Use eBird country, state/province, county, or public hotspot IDs. A hotspot requ
 
 Jobs retain all source years in daily SQLite facts. The serving export defaults to 2017–2025; use `--first-year` and `--last-year` for a different historical reference. The format supports arbitrary-precision hexadecimal year masks. Date windows selected by a quiz taker are matched against the reference years, rather than interpreted as requests for observations in the future travel year.
 
-At most two jobs per root run concurrently, with default 20 GiB/job, 768 MiB worker memory, 24 hours, and a 60 GiB free-space floor. Adjust `--disk-gib` or `--hours` as needed. Do not bypass the concurrency limit with multiple roots to start additional simultaneous jobs. A fresh root can preserve prior completed runs: `scripts/process-ebd --root ../../outputs/ebd_jobs_next start CO`.
+At most two jobs per root run concurrently, with default 20 GiB/job, 768 MiB worker memory, 24 hours, and a 60 GiB free-space floor. Adjust `--disk-gib` or `--hours` as needed. On `start/run --resume`, explicitly supplied limits replace the saved limits; omitted limits retain the saved values (new jobs default to 20 GiB and 24 hours). Do not bypass the concurrency limit with multiple roots to start additional simultaneous jobs. A fresh root can preserve prior completed runs: `scripts/process-ebd --root ../../outputs/ebd_jobs_next start CO`.
 
 Each geography has independent state and stage folders. Resume verifies completed extraction/aggregation and restarts an interrupted stage in a new folder. Missing mappings for named species still stop with a report rather than guessing. Under policy `source-taxonomy-v3`, an eBird `form` explicitly identified as `Genus [undescribed form]`, `Genus [undescribed Amazonian form]` (or another descriptive qualifier), or `Genus epithet [unrecognized species]` has no supported named species identity: it is excluded from species detections, with its ID, names, reason and row count recorded in `taxonomy-exclusions.json` and the aggregation report. Its checklist effort remains included. This rule does not silently exclude ordinary forms, subspecies or unresolved named species. The private extracts and reconciliation files must not be published. Status's `completed.export.package` identifies the package directory.
 
@@ -506,3 +506,20 @@ it does not continue an incomplete SQLite transaction. Failed attempt files
 remain and count toward the job disk budget. `recover` is only for incomplete
 extraction, not this situation. Never manually label an incomplete aggregate
 complete or remove source checksums/limits.
+
+### Increasing a resumed job’s disk budget
+
+For a confirmed `job_disk` failure, choose a larger total job budget, for example:
+
+```sh
+scripts/process-ebd start US-CA --resume --disk-gib 50
+```
+
+This retains and verifies the completed extract, then restarts aggregation; it
+cannot continue the incomplete aggregate database. Existing failed-attempt files
+remain and count toward the total 50 GiB budget. The command rejects a budget
+smaller than current job usage and checks remaining growth plus other active jobs’
+reservations against the 60 GiB free-space floor. A larger budget is a ceiling,
+not a guarantee that aggregation will finish within it. Recheck disk/status as it
+runs. `--hours 48` can similarly replace the runtime budget; omitting either
+option preserves that saved limit. Rejected starts leave saved job state unchanged.

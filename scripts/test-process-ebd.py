@@ -43,6 +43,31 @@ class GeographyTests(tests.AggregateTests):
         r=subprocess.run([sys.executable,str(HERE/'process-ebd.py'),'--root',str(empty),'status','--short'],capture_output=True,text=True)
         self.assertEqual(r.stdout.split(),['GEOGRAPHY','STATUS'])
 
+    def test_resume_limit_overrides_and_disk_admission(self):
+        jobs=self.root/'resume-limits';job=jobs/'US-CA';job.mkdir(parents=True)
+        original=dict(status='failed',completed={},error='resource limit',config=dict(
+            scope='US-CA',disk_bytes=20*cli.GIB,seconds=86400,
+            reserve_free_bytes=60*cli.GIB,memory_bytes=768*1024**2))
+        path=job/'state.json';path.write_text(json.dumps(original))
+        def invoke(options,used=21,free=100):
+            captured=[]
+            def launch(folder,info,handle,scheduler,**kwargs):
+                captured.append(info);handle.close();scheduler.close();return 0
+            command=['process-ebd','--root',str(jobs),'start','US-CA','--resume',*options]
+            with patch.object(sys,'argv',command),patch.object(cli,'launch_worker',side_effect=launch),patch.object(cli.data.b,'directory_bytes',return_value=used*cli.GIB),patch.object(cli.shutil,'disk_usage',return_value=type('Disk',(),{'free':free*cli.GIB})()):
+                cli.main()
+            self.assertEqual(json.loads(path.read_text()),original)
+            return captured[0]['config']
+        config=invoke(['--disk-gib','50','--hours','48'],free=90)
+        self.assertEqual(config['disk_bytes'],50*cli.GIB);self.assertEqual(config['seconds'],48*3600)
+        config=invoke([],used=1)
+        self.assertEqual(config,original['config'])
+        for options,used,free,message in [([],21,100,'exceeds disk budget'),(['--disk-gib','50'],21,88,'Insufficient free disk'),(['--disk-gib','151'],1,300,'Invalid limits'),(['--hours','0'],1,100,'Invalid limits')]:
+            with self.subTest(options=options,free=free),self.assertRaisesRegex(ValueError,message):invoke(options,used,free)
+        original['config'].update(disk_bytes=50*cli.GIB,seconds=48*3600)
+        path.write_text(json.dumps(original))
+        self.assertEqual(invoke([],used=21,free=90),original['config'])
+
     def test_resource_limit_diagnostics_distinguish_thresholds(self):
         config=dict(reserve_free_bytes=60,disk_bytes=20,seconds=24,memory_bytes=768)
         observed=dict(free_bytes=61,job_bytes=19,elapsed_seconds=23,rss_bytes=767)

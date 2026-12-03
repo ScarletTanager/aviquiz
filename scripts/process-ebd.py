@@ -170,7 +170,7 @@ def main():
     q=sub.add_parser('assemble'); q.add_argument('package',type=Path);q.add_argument('--photo-db',type=Path,default=DEFAULT_PHOTO_DB);q.add_argument('--catalog',type=Path,action='append',default=[]);q.add_argument('--output',type=Path,required=True)
     q=sub.add_parser('convert'); q.add_argument('geography'); q.add_argument('--database',type=Path,required=True); q.add_argument('--report',type=Path,required=True); q.add_argument('--places',type=Path,required=True); q.add_argument('--taxonomy',type=Path,default=DEFAULT_TAXONOMY); q.add_argument('--photo-db',type=Path,default=DEFAULT_PHOTO_DB); q.add_argument('--output',type=Path,required=True); q.add_argument('--first-year',type=int); q.add_argument('--last-year',type=int)
     for cmd in ('start','run'):
-        q=sub.add_parser(cmd); q.add_argument('scope'); q.add_argument('--parent'); q.add_argument('--manifest',type=Path,default=DEFAULT_MANIFEST); q.add_argument('--taxonomy',type=Path,default=DEFAULT_TAXONOMY); q.add_argument('--photo-db',type=Path,default=DEFAULT_PHOTO_DB); q.add_argument('--resume',action='store_true'); q.add_argument('--disk-gib',type=int,default=20); q.add_argument('--hours',type=int,default=24); q.add_argument('--first-year',type=int,default=2017); q.add_argument('--last-year',type=int,default=2025)
+        q=sub.add_parser(cmd); q.add_argument('scope'); q.add_argument('--parent'); q.add_argument('--manifest',type=Path,default=DEFAULT_MANIFEST); q.add_argument('--taxonomy',type=Path,default=DEFAULT_TAXONOMY); q.add_argument('--photo-db',type=Path,default=DEFAULT_PHOTO_DB); q.add_argument('--resume',action='store_true'); q.add_argument('--disk-gib',type=int); q.add_argument('--hours',type=int); q.add_argument('--first-year',type=int,default=2017); q.add_argument('--last-year',type=int,default=2025)
     q=sub.add_parser('recover',help='Validate/reuse an incomplete extraction, then run remaining stages');q.add_argument('scope');q.add_argument('--extract-dir',type=Path);q.add_argument('--check-only',action='store_true');q.add_argument('--hours',type=int);q.add_argument('--disk-gib',type=int)
     for cmd in ('status','stop'):
         q=sub.add_parser(cmd); q.add_argument('scope',nargs='?' if cmd=='status' else None)
@@ -288,12 +288,13 @@ def main():
                 active+=1
                 reserved+=max(0,state(other).get('config',{}).get('disk_bytes',20*GIB)-data.b.directory_bytes(other))
     if active>=2: raise ValueError('At most two geography jobs may run at once')
-    if not 1<=args.disk_gib<=150 or not 1<=args.hours<=72 or not 1800<=args.first_year<=args.last_year or args.last_year-args.first_year>1000: raise ValueError('Invalid limits or year range')
-    if shutil.disk_usage(root).free < 60*GIB+reserved+args.disk_gib*GIB: raise ValueError('Insufficient free disk for reserved jobs and 60 GiB safety margin')
+    if not 1800<=args.first_year<=args.last_year or args.last_year-args.first_year>1000: raise ValueError('Invalid limits or year range')
     old=state(job)
     if args.resume:
         if not old or old.get('status')=='completed': raise ValueError('No interrupted job to resume')
-        info=old;info.pop('error',None)
+        info=dict(old,config=dict(old['config']));info.pop('error',None)
+        if args.disk_gib is not None: info['config']['disk_bytes']=args.disk_gib*GIB
+        if args.hours is not None: info['config']['seconds']=args.hours*3600
         completed=info.get('completed',{})
         if 'extract' in completed:
             manifest=data.load(completed['extract']['manifest'])
@@ -308,8 +309,14 @@ def main():
         if old: raise ValueError('Job exists; choose --resume or a different --root')
         if not args.manifest or not args.taxonomy: raise ValueError('--manifest and --taxonomy are required')
         if not args.manifest.is_file() or not args.taxonomy.is_file(): raise ValueError('Manifest and taxonomy must be existing files')
-        config=dict(scope=args.scope,parent=args.parent,manifest=str(args.manifest.resolve()),taxonomy=str(args.taxonomy.resolve()),shared_photo_db=str(args.photo_db.resolve()),first_year=args.first_year,last_year=args.last_year,photo_sources=[],seconds=args.hours*3600,disk_bytes=args.disk_gib*GIB,memory_bytes=768*1024**2,reserve_free_bytes=60*GIB)
+        config=dict(scope=args.scope,parent=args.parent,manifest=str(args.manifest.resolve()),taxonomy=str(args.taxonomy.resolve()),shared_photo_db=str(args.photo_db.resolve()),first_year=args.first_year,last_year=args.last_year,photo_sources=[],seconds=(args.hours if args.hours is not None else 24)*3600,disk_bytes=(args.disk_gib if args.disk_gib is not None else 20)*GIB,memory_bytes=768*1024**2,reserve_free_bytes=60*GIB)
         info=dict(config=config,status='starting',completed={})
+    config=info['config']
+    if not GIB<=config['disk_bytes']<=150*GIB or not 3600<=config['seconds']<=72*3600: raise ValueError('Invalid limits or year range')
+    config['reserve_free_bytes']=max(60*GIB,config.get('reserve_free_bytes',0))
+    used=data.b.directory_bytes(job)
+    if used>config['disk_bytes']: raise ValueError('Existing job exceeds disk budget; increase --disk-gib before resuming')
+    if shutil.disk_usage(root).free < config['reserve_free_bytes']+reserved+max(0,config['disk_bytes']-used): raise ValueError('Insufficient free disk for reserved jobs and 60 GiB safety margin')
     return launch_worker(job,info,handle,root_lock,foreground=args.command=='run')
 
 if __name__=='__main__':
