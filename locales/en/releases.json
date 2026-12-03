@@ -52,5 +52,7 @@
   "alpha0301Mobile": "Trip creation, location selection, editing and public viewing adapt to phone screens with touch-friendly controls.",
   "alpha0301Taxonomy": "The footer identifies the September 2026 eBird dataset behind our geography data and taxonomy, including the limitations of more recent species splits.",
   "alpha0302Intro": "Includes the saved and shared trip features from v0.3.0-alpha.1, with an updated map of upcoming coverage.",
-  "alpha0302Map": "The homepage map marks completed datasets for Bolivia, Brazil, Ecuador, Peru, fourteen additional US states and the District of Columbia as coming soon. These locations are not yet enabled for quizzes."
+  "alpha0302Map": "The homepage map marks completed datasets for Bolivia, Brazil, Ecuador, Peru, fourteen additional US states and the District of Columbia as coming soon. These locations are not yet enabled for quizzes.",
+  "alpha0303Intro": "Includes all features and improvements from v0.3.0-alpha.2, with an updated coverage map.",
+  "alpha0303Map": "The homepage map marks Canada, the United States beyond currently available North Carolina, Peru, Ecuador, Brazil and Bolivia as coming soon. Colombia and North Carolina remain available for quizzes."
 }
