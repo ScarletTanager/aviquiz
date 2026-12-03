@@ -77,6 +77,7 @@ class GeographyTests(tests.AggregateTests):
         receipt=self.root/'archive-receipt.json';receipt.write_text(json.dumps(dict(schema='aviquiz-ebd-package-archive-v1',bucket='aviquiz-data',geography='US-NC',revision=m['revision'],files=files,verification='download-sha256',network='vpc-private',verifiedAt='2026-12-03T00:00:00Z')))
         for folder,name in [('extract-1','observations.tsv.gz'),('aggregate-1','daily.sqlite'),('aggregate-2','reconciliation.private.sqlite')]:
             d=job/folder;d.mkdir();(d/name).write_bytes(b'fixture data');(d/'stage.json').write_text('{}')
+        (job/'recover_extract-1.manifest.json').write_text('{}')
         info=dict(status='completed',completed=dict(export=dict(package=str(package))))
         (job/'state.json').write_text(json.dumps(info))
         return jobs,job,receipt,package
@@ -90,7 +91,7 @@ class GeographyTests(tests.AggregateTests):
             with self.assertRaisesRegex(ValueError,'running job'):cli.cleanup_job(args,jobs)
         self.assertEqual(cli.cleanup_job(args,jobs),0)
         info=cli.state(job);self.assertEqual(info['status'],'archived');self.assertEqual(len(info['archive']['deleted']),3)
-        self.assertFalse((job/'aggregate-1'/'daily.sqlite').exists());self.assertTrue((job/'aggregate-1'/'stage.json').exists())
+        self.assertFalse((job/'aggregate-1'/'daily.sqlite').exists());self.assertTrue((job/'aggregate-1'/'stage.json').exists());self.assertTrue((job/'recover_extract-1.manifest.json').exists())
         self.assertEqual(geo.p.checksum(package/'package.json'),before)
         self.assertEqual(cli.cleanup_job(args,jobs),0)
         with patch.object(sys,'argv',['process-ebd','--root',str(jobs),'start','US-NC','--resume']),self.assertRaisesRegex(ValueError,'archived'):

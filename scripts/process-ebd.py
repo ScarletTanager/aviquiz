@@ -185,6 +185,7 @@ def cleanup_job(args, root):
             candidates=[]
             for folder in sorted(job.iterdir()):
                 if not folder.name.startswith(('extract-','recover_extract-','aggregate-')): continue
+                if folder.name.endswith('.manifest.json') and folder.is_file() and not folder.is_symlink(): continue
                 if folder.is_symlink() or not folder.is_dir(): raise ValueError('Unsafe stage directory during cleanup')
                 for name in sorted(names):
                     file=folder/name
