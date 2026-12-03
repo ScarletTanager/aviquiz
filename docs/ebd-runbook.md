@@ -387,7 +387,7 @@ Receipts, plan, logs and summary remain under workspace
 `outputs/ebd_archive_20261203/`; per-package remote receipts remain in the droplet
 support directory `/srv/aviquiz/support/ebd-archive-942057b/receipts/`. The combined
 `aviquiz-ebd-package-inventory-v1` inventory identifies every package.json object
-and every constituent file for reconstruction. Inventory SHA-256/object key:
+and every constituent file for reconstruction. Inventory descriptor SHA-256:
 `bc9fdfe9f4ccfca343577293ba8525fe49d1fcfe0e77b0f838f3351a89226c5e`.
 The inventory is not a live serving registry or activation pointer.
 
