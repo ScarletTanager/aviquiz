@@ -148,3 +148,18 @@ The request could not establish its account identity and was not downgraded to
 guest access. Check session/provider diagnostics, clock and connectivity using
 the correlated request. Do not bypass private-trip authorization. Guest quiz
 creation remains available independently of account storage.
+
+### `AQ-COLLECT-004`: browser automation interrupted collection
+
+Read the current species/quarter, attempt and safe reason in `collector-status.json`
+and the protected collector log. A navigation can destroy Playwright's JavaScript
+context before catalog extraction; this is not evidence of an empty catalog.
+The collector retries that DOM read at most three times without navigating.
+Persistent errors receive at most two browser recoveries with one-minute waits;
+the third consecutive failure stops. Successful validated collection resets this
+budget. HTTP/challenge cooldowns are handled separately and remain in force.
+
+Saved evidence and queue rows remain intact; check `scripts/collect-photos status`
+and follow [collector recovery](../RUNBOOK.md#collector-navigation-crash-recovery).
+Never infer the provider's cause from an old HTTP field or clear access blocks
+merely to restart.

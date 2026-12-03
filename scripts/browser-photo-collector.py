@@ -39,6 +39,18 @@ class CatalogTemporarilyUnavailable(ValueError):
         self.delay=delay
 
 
+def navigation_context_lost(error):
+    # Classify the observed Playwright error locally; never log arbitrary browser
+    # messages, which could contain account or redirect details.
+    return 'execution context was destroyed' in str(error).lower()
+
+
+def browser_failure_details(error):
+    return dict(code='AQ-COLLECT-004',error_kind=type(error).__name__,
+                reason='Catalog navigation replaced the page context before metadata could be read.' if navigation_context_lost(error)
+                else 'Browser automation failed; see the protected collector log for the traceback.')
+
+
 class CatalogSignInRequired(ValueError):
     pass
 EXTRACT = r"""() => ({catalogUrl: location.href, title: document.title,
@@ -200,14 +212,41 @@ class Runner:
         self.args, self.c, self.server = args, c, server
         self.stopping = False
         self.requests = 0
+        self.browser_failures = 0
         self.data_failure = None
         self.state = dict(pid=os.getpid(), running=True, phase='starting', requests=0,
                           manual_verification=getattr(args, 'manual_verification', False), mode='collection')
 
     def report(self, phase, **fields):
+        if phase in ('collecting','saved'):
+            for key in ('reason','code','error_kind','http_status','attempt','failures','verification','navigation_timed_out','next_request_at'):
+                self.state.pop(key,None)
+        if phase == 'saved':
+            # Recovery limits consecutive failures, not the lifetime of a run.
+            self.browser_failures = 0
         self.state.update(phase=phase, requests=self.requests, updated=time.time(), **fields)
         atomic(self.args.output / 'collector-status.json', self.state)
         print(json.dumps(dict(time=datetime.datetime.now(datetime.timezone.utc).isoformat(), **self.state)), flush=True)
+
+    def snapshot(self, page):
+        # Retry only DOM reads during a navigation, never HTTP navigation or a
+        # challenge interaction. A persistent failure still reaches bounded
+        # browser recovery. No queue result is created from a failed read.
+        for attempt in range(3):
+            try:
+                return page.evaluate(EXTRACT)
+            except Exception as error:
+                if not navigation_context_lost(error) or self.stopping or attempt == 2:
+                    raise
+                self.report('waiting_for_catalog_navigation',**browser_failure_details(error))
+                page.wait_for_timeout(250)
+
+    def recover_browser(self, error):
+        self.browser_failures += 1
+        if self.browser_failures >= 3:
+            return False
+        self.report('recovering_browser',attempt=self.browser_failures,**browser_failure_details(error))
+        return True
 
     def poll(self):
         try:
@@ -269,7 +308,7 @@ class Runner:
                 self.stopping = True
                 return False
             try:
-                snapshot = page.evaluate(EXTRACT)
+                snapshot = self.snapshot(page)
                 details = dict(state='challenge_visible', catalog_matches=snapshot.get('catalogUrl') == job['url'],
                                catalog_title='Media Search' in snapshot.get('title', ''),
                                rows=len(snapshot.get('rows', [])), photo_count=snapshot.get('photoCount'), loading=bool(snapshot.get('loading')), empty_message=bool(EMPTY_RESULT.search(snapshot.get('text', ''))))
@@ -336,7 +375,7 @@ class Runner:
             self.requests += 1
             with self.c:
                 self.c.execute('update browser_photo_control set last_request=? where id=1', (time.time(),))
-            self.report('collecting', species=job['species'], quarter=job['quarter'])
+            self.report('collecting', species=job['species'], quarter=job['quarter'], url=job['url'])
             self.data_failure = None
             response = None
             navigation_error = False
@@ -346,14 +385,6 @@ class Runner:
                 # Timeouts can leave a fully loaded page. Inspect it before retrying.
                 navigation_error = True
             status = response.status if response else None
-            snapshot = page.evaluate(EXTRACT)
-            if sign_in_required(snapshot) and status != 429 and not (status is not None and status >= 500):
-                self.report('sign_in_required', reason='Date filtering requires sign-in. Run scripts/collect-photos login, then restart collection.')
-                return
-            if challenge(snapshot['title'] + '\n' + snapshot['text']) or status == 403:
-                if not self.handle_challenge(page, job):
-                    continue
-                snapshot = page.evaluate(EXTRACT)
             if status == 429 or (status is not None and status >= 500):
                 delay = max(COOLDOWN, retry_after(response.headers.get('retry-after'), time.time()))
                 with self.c:
@@ -361,14 +392,28 @@ class Runner:
                 n = record_failure(self.c, job)
                 self.report('rate_limited' if status == 429 else 'server_error', http_status=status, failures=n)
                 continue
+            if status == 403:
+                if not self.handle_challenge(page, job):
+                    continue
+                # The human verified a subsequent catalog; do not count the
+                # original challenge response again after successful validation.
+                status = None
+            snapshot = self.snapshot(page)
+            if sign_in_required(snapshot) and status != 429 and not (status is not None and status >= 500):
+                self.report('sign_in_required', reason='Date filtering requires sign-in. Run scripts/collect-photos login, then restart collection.')
+                return
+            if challenge(snapshot['title'] + '\n' + snapshot['text']) or status == 403:
+                if not self.handle_challenge(page, job):
+                    continue
+                snapshot = self.snapshot(page)
             try:
                 # Wait for rendered rows or an explicit empty state, not network-idle.
                 page.wait_for_function(r"""() => document.querySelector('ol.ResultsList li time') || /no (matching )?results|no media found|\b0\s+(matching\s+)?results?(\s+found)?\b/i.test(document.body.innerText)""", timeout=20000)
-                snapshot = page.evaluate(EXTRACT)
+                snapshot = self.snapshot(page)
                 if challenge(snapshot['title'] + '\n' + snapshot['text']):
                     if not self.handle_challenge(page, job):
                         continue
-                    snapshot = page.evaluate(EXTRACT)
+                    snapshot = self.snapshot(page)
                 self.guard_catalog(snapshot)
                 evidence = payload(snapshot, job, self.c)
                 atomic(self.args.output / (job['species'] + '-q' + str(job['quarter']) + '.json'), evidence)
@@ -385,7 +430,7 @@ class Runner:
                 if isinstance(exc,CatalogTemporarilyUnavailable):
                     self.unavailable(job,exc)
                     continue
-                latest = page.evaluate(EXTRACT)
+                latest = self.snapshot(page)
                 try:self.guard_catalog(latest)
                 except CatalogTemporarilyUnavailable as error:
                     self.unavailable(job,error)
@@ -396,7 +441,7 @@ class Runner:
                 if challenge(latest['title'] + '\n' + latest['text']):
                     if self.handle_challenge(page, job):
                         # Save the now-verified page without another navigation.
-                        snapshot=page.evaluate(EXTRACT)
+                        snapshot=self.snapshot(page)
                         self.guard_catalog(snapshot)
                         evidence = payload(snapshot, job, self.c)
                         atomic(self.args.output / (job['species'] + '-q' + str(job['quarter']) + '.json'), evidence)
@@ -446,7 +491,7 @@ def run(args):
             signal.signal(signal.SIGINT, halt)
             try:
                 from playwright.sync_api import sync_playwright
-                for recovery in range(3):
+                while True:
                     try:
                         with sync_playwright() as pw:
                             # Dedicated profile only. No personal browser cookies, stealth, or UA overrides.
@@ -457,17 +502,16 @@ def run(args):
                                     page.route('**/*', lambda route: route.abort() if route.request.resource_type in ('image', 'media', 'font') else route.continue_())
                                 runner.collect(page)
                         break
-                    except Exception:
+                    except Exception as error:
                         if runner.stopping:
                             break
-                        if recovery == 2:
+                        if not runner.recover_browser(error):
                             raise
-                        runner.report('recovering_browser', attempt=recovery + 1)
                         runner.wait(time.time() + 60)
                         if runner.stopping:
                             break
             except Exception as exc:
-                runner.report('error', reason=type(exc).__name__)
+                runner.report('error', attempt=runner.browser_failures, **browser_failure_details(exc))
                 raise
             finally:
                 phase = runner.state['phase'] if runner.state['phase'] in ('blocked', 'finished', 'error', 'sign_in_required') else 'stopped'

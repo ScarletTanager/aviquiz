@@ -39,6 +39,80 @@ class CollectorTests(unittest.TestCase):
     def row(self, asset):
         return dict(name='Northern Cardinal', scientificName='Cardinalis cardinalis', speciesUrl='https://ebird.org/species/norcar', source='https://macaulaylibrary.org/asset/' + asset, url='https://cdn.download.ams.birds.cornell.edu/api/v2/asset/' + asset + '/1200', photographer='A Birder', observedAt='2024-02-29T12:00:00', checklist='https://ebird.org/checklist/S' + asset)
 
+    def test_navigation_context_retry_saves_once_without_renavigation(self):
+        snapshot=self.snapshot
+        with socket.socket(socket.AF_UNIX) as server:
+            runner=m.Runner(types.SimpleNamespace(output=self.root,manual_verification=True,max_requests=1,interval=30),self.c,server)
+            class Page:
+                reads=0;visits=0;waits=0
+                def goto(self,*args,**kwargs):self.visits+=1;return types.SimpleNamespace(status=200,headers={})
+                def evaluate(self,_):
+                    self.reads+=1
+                    if self.reads==1:raise RuntimeError('Page.evaluate: Execution context was destroyed, most likely because of a navigation')
+                    return snapshot
+                def wait_for_timeout(self,ms):self.waits+=1
+                def wait_for_function(self,*args,**kwargs):pass
+            page=Page();runner.collect(page)
+            self.assertEqual(page.visits,1);self.assertEqual(page.waits,1)
+            self.assertEqual(runner.state['phase'],'saved');self.assertEqual(runner.state['result']['datedPhotos'],2)
+            self.assertEqual(self.c.execute('select count(*) from browser_photo_attempts').fetchone()[0],0)
+            self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],2)
+
+    def test_http_backoff_is_applied_before_unavailable_dom_reads(self):
+        for status in [429,502]:
+            with self.subTest(status=status),socket.socket(socket.AF_UNIX) as server:
+                self.c.execute('update browser_photo_control set last_request=0,retry_at=0');self.c.commit()
+                runner=m.Runner(types.SimpleNamespace(output=self.root,manual_verification=False,max_requests=1,interval=30),self.c,server)
+                class Page:
+                    def goto(self,*args,**kwargs):return types.SimpleNamespace(status=status,headers={})
+                    def evaluate(self,_):raise AssertionError('DOM must not be read before HTTP backoff')
+                runner.collect(Page())
+                self.assertGreater(self.c.execute('select retry_at from browser_photo_control').fetchone()[0],time.time()+1700)
+                self.assertEqual(runner.state['http_status'],status)
+                self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+
+    def test_http_challenge_obeys_cooldown_without_dom_or_renavigation(self):
+        with socket.socket(socket.AF_UNIX) as server:
+            runner=m.Runner(types.SimpleNamespace(output=self.root,manual_verification=False,max_requests=1,interval=30),self.c,server)
+            class Page:
+                visits=0
+                def goto(self,*args,**kwargs):self.visits+=1;return types.SimpleNamespace(status=403,headers={})
+                def evaluate(self,_):raise AssertionError('Non-manual challenge must wait without reading DOM')
+            page=Page();runner.collect(page)
+            control=self.c.execute('select challenges,retry_at from browser_photo_control').fetchone()
+            self.assertEqual(page.visits,1);self.assertEqual(control[0],1);self.assertGreater(control[1],time.time()+1700)
+            self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+
+    def test_navigation_dom_retries_are_bounded_and_do_not_retry_other_errors(self):
+        with socket.socket(socket.AF_UNIX) as server:
+            runner=m.Runner(types.SimpleNamespace(output=self.root),self.c,server)
+            class Page:
+                reads=0;waits=0
+                message='Execution context was destroyed'
+                def evaluate(self,_):self.reads+=1;raise RuntimeError(self.message)
+                def wait_for_timeout(self,ms):self.waits+=1
+            page=Page()
+            with self.assertRaisesRegex(RuntimeError,'context was destroyed'):runner.snapshot(page)
+            self.assertEqual((page.reads,page.waits),(3,2))
+            page=Page();page.message='Unrelated failure'
+            with self.assertRaisesRegex(RuntimeError,'Unrelated failure'):runner.snapshot(page)
+            self.assertEqual((page.reads,page.waits),(1,0))
+            self.assertEqual(self.c.execute('select count(*) from photo_assets').fetchone()[0],0)
+            self.assertEqual(m.seasonal.plan(self.c,1)[0]['quarter'],1)
+
+    def test_browser_recovery_budget_resets_after_progress_and_diagnostics_are_current(self):
+        with socket.socket(socket.AF_UNIX) as server:
+            runner=m.Runner(types.SimpleNamespace(output=self.root),self.c,server)
+            error=RuntimeError('Execution context was destroyed')
+            self.assertTrue(runner.recover_browser(error));self.assertTrue(runner.recover_browser(error));self.assertFalse(runner.recover_browser(error))
+            runner.report('saved',result={'state':'complete'})
+            self.assertEqual(runner.browser_failures,0);self.assertTrue(runner.recover_browser(error));self.assertEqual(runner.state['attempt'],1)
+            runner.report('server_error',http_status=502,reason='Old failure',failures=3,verification={'state':'old'})
+            runner.report('collecting',species='norcar',quarter=2,url='https://media.ebird.org/catalog')
+            for key in ['http_status','reason','failures','verification','attempt','code']:self.assertNotIn(key,runner.state)
+            details=m.browser_failure_details(RuntimeError('secret=DO-NOT-LOG'))
+            self.assertNotIn('DO-NOT-LOG',json.dumps(details));self.assertEqual(details['code'],'AQ-COLLECT-004')
+
     def test_identity_stale_loading_and_dates(self):
         result = m.payload(self.snapshot, self.job, self.c)
         self.assertEqual(m.seasonal.ingest(self.c, result)['datedPhotos'], 2)

@@ -1406,3 +1406,40 @@ trips and may make them public. See [docs/trips.md](docs/trips.md) for storage,
 public-link revocation, quota/version conflicts, backup, deployment and diagnostics.
 A 503 must not be presented as an empty trip list. Use request IDs and
 `AQ-TRIP-001`/`AQ-TRIP-002` safe diagnostics; never log itinerary contents.
+
+## Collector navigation crash recovery
+
+A confirmed December 3 failure ended at 05:05 Eastern with Playwright reporting
+`Page.evaluate: Execution context was destroyed, most likely because of a navigation`
+while reading Black Oystercatcher (`blkoys`) Q1. Earlier recoveries in that same
+long-running process had exhausted its former lifetime limit. The final snapshot
+was outside the per-question handler. The originating redirect/navigation cause
+was not recorded and must not be guessed. An HTTP 502 in that old status record
+belonged to another species and did not establish the fatal cause.
+
+Updated tooling retries navigation-invalidated DOM reads at most three times,
+without another HTTP navigation or challenge interaction. Remaining failures use
+a consecutive browser-recovery budget: two recoveries, one-minute waits, then a
+stop on the third consecutive failure. Validated saved results reset the budget.
+HTTP 429/5xx and challenges are handled before DOM reads so cooldowns still apply.
+New-job and successful-save diagnostics clear prior HTTP/error fields; a current
+browser failure has `AQ-COLLECT-004` and a safe readable reason.
+
+To investigate, inspect status and the last complete traceback in the protected
+`outputs/photo_metadata/seasonal/collector.log`. Check the queue read-only using
+SQLite `PRAGMA quick_check`, and inspect the affected species/quarter row. A pending
+row with no saved evidence must remain eligible, not be marked as zero results.
+Do not delete the queue, profile, evidence, access block or completed photos.
+
+Once the collector is stopped and updated tooling is installed, the operator can
+resume using the same database/profile:
+
+```sh
+scripts/collect-photos status
+scripts/collect-photos start --manual-verification
+```
+
+If status says sign-in is required, stop collection and use `collect-photos login`
+first. A restart retains completed photos and pending jobs; newly seeded geography
+species may change which pending job is selected next. Manual verification never
+authorizes automated challenge solving, increased concurrency or faster requests.
