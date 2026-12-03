@@ -1347,3 +1347,35 @@ Record the run URL, head SHA and conclusion in the release receipt. Any source
 change invalidates that result; test the changed source again. Production
 promotion additionally requires user approval of staging and the same tested
 source. Local tests or a merely queued/running workflow do not satisfy this gate.
+
+## Production promotion - December 3, 2026: v0.3.0-alpha.5
+
+Owner-approved staging version 70 was promoted unchanged to main/tag commit
+`20af8b7c5e79123a436c10955674440518e4c3f4`. The exact candidate passed Security
+checks run 47135968318 before staging; main Security checks 47151253794 and CodeQL
+47151253848 also passed. Production Worker bytes matched the staged archive.
+
+Active path: `/srv/aviquiz/releases/aviquiz-d353880b30c8d651`. Prior/rollback path:
+`/srv/aviquiz/releases/aviquiz-5fc643d92b06ff53` (v0.2.0-alpha.10). Archive SHA-256:
+`068f344f537986d7d6a28407f9620743632152a08e5a7ecf70073757537ba7ed`. Package/lock
+files matched the prior release and its previously deployed dependencies were
+reused. Geography registry and protected environment/service drop-ins were retained.
+
+Before activation, a readable PostgreSQL 18 custom dump was taken under the
+protected `/root/aviquiz-backups/` directory; migration `0007_saved_trips.sql` and
+trips runtime grants were applied. Runtime-role checks verified TLS and all four
+saved_trips CRUD privileges. An initial full-environment transient-unit probe
+failed without activating the app; direct runtime DB checks passed, followed by
+successful startup using the actual installed service configuration. The probe’s
+full-environment failure was not classified as an application failure.
+
+Post-activation checks: HTTPS health; bilingual home/explore/quiz/release pages;
+alpha.5 footer; corrected six-country coming-soon legend; catalog 2,171 species /
+34 geographies / 8,872 sites; September quizzes CO 1,709 and NC 318 species; guest
+trips 401 and review 403. Service had zero unexpected restarts. All three cleanup
+timers were active; Spaces DNS resolved privately. No user trips were created by
+verification, and interactive sign-in was not tested. Staging was unchanged.
+
+Detailed local receipt: workspace `outputs/releases/v0.3.0-alpha.5-production-receipt.json`.
+Code rollback restores the recorded prior symlink and restarts the service; retain
+the additive trips table and do not restore the pre-release database over user writes.
