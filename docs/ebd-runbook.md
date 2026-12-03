@@ -367,3 +367,35 @@ completely before beginning its local cleanup. The service and active geography
 registry are not modified by archiving. Small reports and receipts remain for
 audit and reconstruction. The shared collector queue/profile are never cleanup
 targets, and photo collection need not have completed.
+
+## Completed archival batch - December 3, 2026
+
+55 completed jobs were retained in private `aviquiz-data`: the 50 US states and
+District of Columbia, plus Bolivia, Brazil, Ecuador and Peru. Canada (`CA`) was
+explicitly excluded. Each local bundle passed full validation before transfer;
+every stored file was downloaded and SHA-256 checked over VPC-private Spaces,
+then only that job’s inventoried reproducible intermediates were deleted.
+
+The batch removed 270,326,065,637 logical bytes (251.76 GiB); approximately 346 GiB
+was free afterward. 402 unique package objects total 717,480,341 bytes. All 55
+retained local packages were checksum-checked again after cleanup. A Bolivia
+photo assembly succeeded using the retained package and shared collector queue
+after its extract/aggregate files were removed; this does not represent final
+photo collection approval or a serving release.
+
+Receipts, plan, logs and summary remain under workspace
+`outputs/ebd_archive_20261203/`; per-package remote receipts remain in the droplet
+support directory `/srv/aviquiz/support/ebd-archive-942057b/receipts/`. The combined
+`aviquiz-ebd-package-inventory-v1` inventory identifies every package.json object
+and every constituent file for reconstruction. Inventory SHA-256/object key:
+`bc9fdfe9f4ccfca343577293ba8525fe49d1fcfe0e77b0f838f3351a89226c5e`.
+The inventory is not a live serving registry or activation pointer.
+
+Operational adjustments: recovered jobs have sibling `recover_extract-*.manifest.json`
+files; cleanup preserves them rather than mistaking them for directories. The
+small droplet accepts a hash-bound full local validation attestation instead of
+repeating semantic parsing; all transfer and remote read-back checks remain.
+One SSH establishment timeout occurred after Ecuador was already verified and
+cleaned; the batch resumed from saved receipts, without reprocessing facts.
+Original EBD/partition archives, collector queue/profile, exported packages and
+small provenance/error/quarantine reports were retained.
