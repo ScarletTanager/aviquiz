@@ -568,3 +568,13 @@ A receipt covers this immutable package revision, not future photo enrichments;
 assembly later produces a new revision without needing the deleted raw extracts
 or aggregation database. No geographic support becomes active until a separately
 approved release consumes the prepared serving registry.
+
+To avoid repeating expensive semantic validation on the small droplet, the archive
+helper accepts `--validation FILE`. This is a trusted operator-generated
+`aviquiz-package-validation-v1` JSON object with `packageSha256` (the exact
+package.json SHA-256) and `validation` (the successful full local validator output).
+The helper rejects mismatched manifest hashes, geography or revision, still checks
+every local transferred file against the validated descriptor before any upload,
+and still downloads every remote object and verifies its full SHA-256. The optional
+attestation replaces only repeated semantic fact parsing, not integrity checks.
+Keep the original local validation report and generate it for this exact package.
