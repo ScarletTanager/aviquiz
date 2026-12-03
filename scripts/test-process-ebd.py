@@ -220,6 +220,18 @@ class GeographyTests(tests.AggregateTests):
         direct=dict(target,sciName='Troglodytes pacificus')
         self.assertEqual(geo.reference_taxon('Troglodytes pacificus',{'Troglodytes pacificus':direct,'Nannus pacificus':target}),direct)
 
+    def test_rustic_bunting_name_update_is_guarded(self):
+        target=dict(sciName='Schoeniclus rusticus',comName='Rustic Bunting',speciesCode='rusbun',category='species')
+        self.assertEqual(geo.reference_taxon('Emberiza rustica',{'Schoeniclus rusticus':target}),target)
+        self.assertIsNone(geo.reference_taxon('Emberiza rustica',{}))
+        self.assertIsNone(geo.reference_taxon('Emberiza rustica',{'Schoeniclus rusticus':dict(target,speciesCode='wrong')}))
+        self.assertIsNone(geo.reference_taxon('Emberiza rustica',{'Schoeniclus pusillus':dict(target,speciesCode='litbun')}))
+        direct=dict(target,sciName='Emberiza rustica')
+        self.assertEqual(geo.reference_taxon('Emberiza rustica',{'Emberiza rustica':direct,'Schoeniclus rusticus':target}),direct)
+
+    def test_export_rustic_bunting_retains_source_facts_and_collector_identity(self):
+        self._export_name_update_case('Emberiza rustica','Schoeniclus rusticus','Rustic Bunting','rusbun','Emberizidae')
+
     def test_export_name_update_retains_source_facts_and_collector_identity(self):
         self._export_name_update_case('Emberiza pusilla','Schoeniclus pusillus','Little Bunting','litbun','Emberizidae')
 

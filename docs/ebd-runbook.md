@@ -281,3 +281,23 @@ a new export attempt. Do not delete the old error reports, alter the taxonomy
 reference, edit job state, or repeat extraction. Resume may first spend time
 checking the completed aggregate. If another job occupies the scheduler capacity,
 wait rather than bypassing the limit with another job root.
+
+## US-WA export recovery: Rustic Bunting name update
+
+The failed export reported `avibase-DA9746CE`, Rustic Bunting, as
+`Emberiza rustica`. The configured reference uses `Schoeniclus rusticus`
+(`rusbun`). Cornell's 2026 page-2 update documents the genus reassignment.
+The reviewed alias requires that exact target name and species code, preserves
+source facts and records the update in the new export attempt's mapping report.
+It does not infer a split/lump or match by common name.
+
+After installing the tooling fix, run from the repository root:
+
+```sh
+scripts/process-ebd start US-WA --resume
+scripts/process-ebd status US-WA
+```
+
+Completed extraction and aggregation are reused; a new export attempt is made.
+Keep the previous error reports and leave job state/reference data untouched.
+The normal checksum checks and concurrency/resource limits still apply.

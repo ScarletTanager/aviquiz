@@ -107,7 +107,9 @@ jobs:
             GeographyTests.test_reviewed_scientific_name_update_is_exact_and_preserves_unknown_failures \
             GeographyTests.test_pacific_wren_name_update_is_guarded \
             GeographyTests.test_export_name_update_retains_source_facts_and_collector_identity \
-            GeographyTests.test_export_pacific_wren_retains_source_facts_and_collector_identity
+            GeographyTests.test_export_pacific_wren_retains_source_facts_and_collector_identity \
+            GeographyTests.test_rustic_bunting_name_update_is_guarded \
+            GeographyTests.test_export_rustic_bunting_retains_source_facts_and_collector_identity
 
   database:
     strategy:
